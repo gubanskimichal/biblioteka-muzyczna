@@ -1,0 +1,52 @@
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f0,#0f1115);--card:light-dark(#fff,#1a1d24);--ink:light-dark(#14161a,#e9e7e2);--mut:light-dark(#5d6169,#9aa0aa);--line:light-dark(#dedad2,#2c3039);--pri:#14213d;--acc:#e85d04;--ok:#2b9348;--bad:#c1121f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{background:var(--pri);color:#fff;padding:12px 16px 0;position:sticky;top:0;z-index:5}
+h1{margin:0;font-size:22px;letter-spacing:-.01em}
+h2{font-size:18px;margin:20px 0 8px}
+.status{font-size:13px;opacity:.85;margin:2px 0 8px}
+.status .on{color:#80ed99}.status .off{color:#ffb4a2}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{background:none;border:0;color:#fff;opacity:.75;padding:10px 14px;font:inherit;border-bottom:3px solid transparent;cursor:pointer;min-height:44px}
+nav button.on{opacity:1;border-bottom-color:var(--acc)}
+main{max-width:1100px;margin:0 auto;padding:12px 16px 40px}
+.bar{display:flex;gap:8px;margin-bottom:10px}
+.bar input{flex:1}
+input,select,textarea{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:100%}
+textarea{min-height:70px}
+button{font:inherit;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+button.danger{color:var(--bad);border-color:var(--bad)}
+button.lnk{border:0;background:none;color:var(--acc);padding:6px 0;min-height:auto}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+label{display:block;font-size:13px;color:var(--mut)}
+label input,label select,label textarea{margin-top:3px;color:var(--ink)}
+.muted{color:var(--mut);font-size:14px}
+.list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.it .t{font-weight:650}
+.it .m{color:var(--mut);font-size:14px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:light-dark(#efe9df,#262a33)}
+.tag.b{background:var(--pri);color:#fff}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.acts a,.acts button{font-size:14px;padding:7px 10px;min-height:40px;border-radius:8px;border:1px solid var(--line);text-decoration:none;color:var(--ink);background:var(--bg);display:inline-flex;align-items:center}
+.acts a.td{background:#000;color:#fff;border-color:#000}
+.acts a.yt{color:#c4302b}.acts a.spo{color:#1db954}.acts a.sc{color:#ff5500}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.row.end{justify-content:flex-end}.sp{flex:1}
+dialog{border:0;border-radius:14px;padding:16px;width:min(680px,96vw);background:var(--card);color:var(--ink);max-height:92vh}
+dialog::backdrop{background:#0008}
+#dlg-body{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+#dlg-body .wide{grid-column:1/-1}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--pri);color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1}
+.pl-tr{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding:6px 0}
+.pl-tr .x{flex:1}
+.pl-tr button{min-height:36px;padding:4px 10px}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:20px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:520px){header{padding:10px 10px 0}nav button{padding:8px 6px;font-size:14px;white-space:nowrap;flex:1 0 auto}}

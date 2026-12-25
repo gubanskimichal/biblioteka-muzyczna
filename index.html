@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biblioteka muzyczna</title>
+<meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>Biblioteka muzyczna</h1>
+  <div id="status" class="status"><span id="st-net">…</span> · do wysłania: <b id="st-q">0</b> · <span id="st-sync">nie synchronizowano</span></div>
+  <nav>
+    <button data-v="plyty" class="on">Moje płyty</button>
+    <button data-v="utwory">Utwory</button>
+    <button data-v="albumy">Albumy</button>
+    <button data-v="playlisty">Playlisty</button>
+    <button data-v="ustawienia">Ustawienia</button>
+  </nav>
+</header>
+
+<main>
+  <section id="v-plyty">
+    <div class="bar"><input id="qk" type="search" placeholder="Szukaj: wykonawca, album, numer, uwagi…"></div>
+    <div class="grid" style="margin:0 0 10px">
+      <label>Nośnik<select id="k-typ"><option value="">wszystkie</option><option value="Moje winyle">winyl</option><option value="Moje CD">CD</option></select></label>
+      <label>Gatunek<select id="k-gat"></select></label>
+      <label>Sortuj<select id="k-sort"><option value="wyk">wykonawca</option><option value="album">album</option><option value="data">data zakupu (najnowsze)</option></select></label>
+    </div>
+    <div class="row"><button id="add-w" class="pri">+ Winyl</button><button id="add-cd" class="pri">+ CD</button></div>
+    <p id="k-info" class="muted"></p>
+    <ul id="k-list" class="list"></ul>
+  </section>
+
+  <section id="v-utwory" hidden>
+    <div class="bar">
+      <input id="q" type="search" placeholder="Szukaj: tytuł, wykonawca, album, uwagi…">
+      <button id="add-u" class="pri">+ Utwór</button>
+    </div>
+    <details id="filters" open>
+      <summary>Filtry <span id="f-count"></span></summary>
+      <div class="grid">
+        <label>Gatunek<select id="f-gat"></select></label>
+        <label>Wykonawca<select id="f-wyk"></select></label>
+        <label>Charakter<select id="f-char"></select></label>
+        <label>Dekada<select id="f-dek"></select></label>
+        <label>Format płyty<select id="f-fmt">
+          <option value="">wszystkie</option><option value="winyl">winyl</option>
+          <option value="cd">CD</option><option value="dvd_koncert">DVD koncert</option></select></label>
+        <label>BPM od<input id="f-bmin" type="number" inputmode="numeric" min="0" max="300"></label>
+        <label>BPM do<input id="f-bmax" type="number" inputmode="numeric" min="0" max="300"></label>
+        <label>Źródło<select id="f-src"></select></label>
+      </div>
+      <button id="f-clear" class="lnk">Wyczyść filtry</button>
+    </details>
+    <p id="u-info" class="muted"></p>
+    <ul id="u-list" class="list"></ul>
+  </section>
+
+  <section id="v-albumy" hidden>
+    <div class="bar">
+      <input id="qa" type="search" placeholder="Szukaj albumu lub wykonawcy…">
+      <button id="add-a" class="pri">+ Album</button>
+    </div>
+    <p id="a-info" class="muted"></p>
+    <ul id="a-list" class="list"></ul>
+  </section>
+
+  <section id="v-playlisty" hidden>
+    <div class="bar"><button id="add-p" class="pri">+ Nowa playlista</button></div>
+    <ul id="p-list" class="list"></ul>
+    <div id="p-detail" hidden></div>
+  </section>
+
+  <section id="v-ustawienia" hidden>
+    <h2>Połączenie z arkuszem (Google Apps Script)</h2>
+    <label>Adres API (kończy się na /exec)<input id="s-url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>Token (z funkcji pokazToken w Apps Script)<input id="s-token" type="password" autocomplete="off"></label>
+    <div class="row"><button id="s-save" class="pri">Zapisz</button><button id="s-test">Test połączenia</button><button id="s-sync">Synchronizuj teraz</button><button id="s-link">Kopiuj link dla telefonu</button></div>
+    <p id="s-msg" class="muted"></p>
+    <h2>Import / eksport</h2>
+    <p class="muted">Import pliku <code>biblioteka_plyt.json</code> (gatunki → wykonawcy → albumy → utwory) albo eksportu z tej aplikacji. Nowe pozycje trafią też do arkusza przy najbliższej synchronizacji.</p>
+    <div class="row"><input id="s-file" type="file" accept=".json,application/json"><button id="s-export">Eksport JSON</button></div>
+    <p id="s-imp" class="muted"></p>
+    <h2>O aplikacji</h2>
+    <p class="muted">Wersja <span id="ver"></span>. Dane zapisują się najpierw w telefonie/komputerze (działa bez internetu), a co ok. 60 s wysyłają do arkusza Google. Linki YouTube, Spotify i SoundCloud są wyszukiwaniami (wykonawca + tytuł), bo aplikacja nie zna identyfikatorów utworów w tych serwisach.</p>
+  </section>
+</main>
+
+<dialog id="dlg"><form id="dlg-form" method="dialog"><h2 id="dlg-title"></h2><div id="dlg-body"></div>
+  <div class="row end"><button type="button" id="dlg-del" class="danger">Usuń</button><span class="sp"></span><button type="button" id="dlg-cancel">Anuluj</button><button type="submit" class="pri">Zapisz</button></div></form></dialog>
+<dialog id="pick"><h2>Dodaj do playlisty</h2><div id="pick-body"></div><div class="row end"><button type="button" id="pick-close">Zamknij</button></div></dialog>
+<div id="toast" role="status"></div>
+
+<footer>Opracował SQ3GBN przy użyciu AI</footer>
+<script src="app.js"></script>
+</body>
+</html>
