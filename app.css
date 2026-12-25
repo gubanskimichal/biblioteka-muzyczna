@@ -50,3 +50,17 @@ dialog::backdrop{background:#0008}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:20px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:520px){header{padding:10px 10px 0}nav button{padding:8px 6px;font-size:14px;white-space:nowrap;flex:1 0 auto}}
+li.pl{display:flex;gap:10px;cursor:pointer}li.pl .x{flex:1}
+.mini{width:76px;height:76px;flex:none;border-radius:6px;object-fit:cover}
+.nocov{display:flex;align-items:center;justify-content:center;background:var(--line);color:var(--mut);font-size:28px}
+#card{width:min(820px,96vw)}
+.card-top{display:flex;gap:16px;flex-wrap:wrap}
+.card-cov{flex:0 0 220px;margin:0 auto}.card-cov img,.card-cov .nocov{width:220px;height:220px;border-radius:8px}
+.card-info{flex:1 1 300px}.card-info h2{margin:0 0 6px}
+table.kv,table.trk{width:100%;border-collapse:collapse;font-size:14px}
+table.kv td,table.trk td,table.trk th{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+table.kv td:first-child{color:var(--mut);width:32%}
+table.kv .acts{margin:0;border-bottom:1px solid var(--line)}
+table.trk{margin-top:12px}table.trk td:nth-child(n+3){text-align:right;white-space:nowrap}
+.warn{color:var(--acc);font-size:14px;margin:6px 0}
+.ed{display:flex;gap:10px;align-items:center;width:100%;text-align:left;margin:4px 0}.ed img{width:56px;height:56px;border-radius:4px}

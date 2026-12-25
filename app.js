@@ -1,6 +1,5 @@
 /* Biblioteka muzyczna – PWA. Opracował SQ3GBN przy użyciu AI */
-{
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
@@ -8,7 +7,7 @@ const TABLES = [...KOL.map(k => k.table), 'Utwory', 'Albumy', 'Playlisty'];
 const fieldsKol = t => [['wykonawca','Wykonawca'],['album','Album'],['gatunek','Gatunek'],['rok wydania egzemplarza','Rok wydania egzemplarza'],
   ['wytwórnia','Wytwórnia'],['numer katalogowy','Numer katalogowy'],['kraj wydania','Kraj wydania'],['liczba płyt','Liczba płyt'],
   ...(t === 'Moje winyle' ? [['obroty (33/45/78)','Obroty (33/45/78)']] : []),
-  ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu (rrrr-mm-dd)'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['uwagi','Uwagi','wide']];
+  ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu (rrrr-mm-dd)'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['uwagi','Uwagi','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
 const F_UTW = [['tytul','Tytuł'],['wykonawca','Wykonawca'],['album','Album'],['rok','Rok'],['gatunek','Gatunek'],['podgatunek','Podgatunek'],
   ['charakter','Charakter (po przecinku)'],['bpm','BPM'],['czas','Czas (mm:ss)'],['tidal_url','Link TIDAL (https)'],['tidal_app','Link TIDAL do aplikacji (tidal://)'],
   ['youtube','YouTube (puste = wyszukiwanie)'],['spotify','Spotify (puste = wyszukiwanie)'],['soundcloud','SoundCloud (puste = wyszukiwanie)'],['zrodlo','Źródło'],['uwagi','Uwagi','wide']];
@@ -65,7 +64,7 @@ function saveRow(table, row) {
   if (i >= 0) arr[i] = row; else arr.push(row);
   S.queue = S.queue.filter(c => !(c.table === table && c.row.id === row.id));
   S.queue.push({ table, row: { ...row } });
-  persist(); renderAll(); syncSoon();
+  persist(); renderAll(); syncSoon(); fillCards();
 }
 
 /* ---------- Linki ---------- */
@@ -216,14 +215,17 @@ function renderPlyty() {
   $('k-info').textContent = A.length
     ? `Pozycji: ${L.length} z ${A.length} (${KOL.map(k => k.label + ': ' + live(k.table).length).join(', ')}). Suma cen zakupu pokazanych: ${suma.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł.`
     : 'Brak płyt w tym urządzeniu. Połącz aplikację z arkuszem w zakładce Ustawienia.';
+  if (CARDS.busy) $('k-info').textContent += ' Pobieram okładki…';
+  else if (CARDS.err) $('k-info').textContent += ' Okładki: ' + CARDS.err + '.';
   const tag = (v, p = '') => v ? `<span class="tag">${p}${esc(v)}</span>` : '';
   $('k-list').innerHTML = L.map(r => {
     const s = enc([r.wykonawca, r.album].filter(Boolean).join(' '));
-    return `<li class="it" data-id="${esc(r.id)}" data-t="${esc(r._t)}"><div class="t">${esc(r.album || '(bez tytułu)')}</div>
+    const cov = coverOf(r, 'small');
+    return `<li class="it pl" tabindex="0" data-id="${esc(r.id)}" data-t="${esc(r._t)}">${cov ? `<img class="mini" src="${esc(cov)}" alt="" loading="lazy">` : '<div class="mini nocov">♪</div>'}<div class="x"><div class="t">${esc(r.album || '(bez tytułu)')}</div>
       <div class="m">${esc(r.wykonawca)}${r['rok wydania egzemplarza'] ? ' (' + esc(r['rok wydania egzemplarza']) + ')' : ''}</div>
       <div class="tags"><span class="tag b">${kolOf(r._t).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span>${tag(r.gatunek)}${tag(r['wytwórnia'])}${tag(r['numer katalogowy'], 'nr ')}${tag(r['stan płyty'], 'płyta: ')}${tag(r['stan okładki'], 'okładka: ')}${tag(r['cena zakupu (zł)'] && String(r['cena zakupu (zł)']).replace('.', ',') + ' zł')}${tag(r['data zakupu'], 'kupiona ')}</div>
       ${r.uwagi ? `<div class="m">${esc(r.uwagi)}</div>` : ''}
-      <div class="acts"><a href="https://tidal.com/search?q=${s}" target="_blank" rel="noopener">Szukaj w TIDAL</a><a href="https://www.youtube.com/results?search_query=${s}" target="_blank" rel="noopener">Szukaj w YouTube</a><button data-act="edit-k">Edytuj</button></div></li>`;
+      <div class="acts"><a href="https://tidal.com/search?q=${s}" target="_blank" rel="noopener">Szukaj w TIDAL</a><a href="https://www.youtube.com/results?search_query=${s}" target="_blank" rel="noopener">Szukaj w YouTube</a><button data-act="edit-k">Edytuj</button></div></div></li>`;
   }).join('');
 }
 function renderAll() { renderPlyty(); renderFilters(); renderUtwory(); renderAlbumy(); renderPlaylisty(); renderStatus(); }
@@ -257,6 +259,8 @@ $('dlg-form').addEventListener('submit', e => {
   if (table === 'Utwory' && !row.tytul) { toast('Podaj tytuł'); return; }
   if ((table === 'Albumy' || kolOf(table)) && !row.album) { toast('Podaj nazwę albumu'); return; }
   if (table === 'Playlisty' && !row.nazwa) { toast('Podaj nazwę playlisty'); return; }
+  const before = kolOf(table) && S.data[table].find(r => r.id === row.id);
+  if (before && (before.wykonawca !== row.wykonawca || before.album !== row.album)) row.deezer_id = '';
   row._deleted = '';
   saveRow(table, row); $('dlg').close(); toast('Zapisano');
 });
@@ -363,7 +367,7 @@ async function sync(manual) {
     TABLES.forEach(t => { if (j.data[t]) merge(t, j.data[t]); });
     $('s-msg').textContent = '';
     S.lastSync = j.time;
-    await persist(); renderAll();
+    await persist(); renderAll(); fillCards();
     if (manual) toast('Zsynchronizowano');
   } catch (e) {
     $('s-msg').textContent = 'Synchronizacja nieudana: ' + e.message;
@@ -452,10 +456,10 @@ $('s-file').addEventListener('change', async e => {
   e.target.value = '';
 });
 
-/* ---------- Start ---------- */
+/* ---------- Start (po wczytaniu karty.js) ---------- */
 addEventListener('online', () => { renderStatus(); sync(); });
 addEventListener('offline', renderStatus);
-(async () => {
+addEventListener('DOMContentLoaded', async () => {
   $('ver').textContent = VERSION;
   await idbOpen();
   S.data = (await kvGet('data')) || S.data;
@@ -469,10 +473,10 @@ addEventListener('offline', renderStatus);
   }
   $('s-url').value = S.cfg.url; $('s-token').value = S.cfg.token;
   try { const v = localStorage.getItem('bm_view'); if (v) document.querySelector(`nav button[data-v="${v}"]`)?.click(); } catch (e) {}
+  CARDS.map = (await kvGet('cards')) || {};
   renderAll();
-  sync();
+  sync(); fillCards();
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-})();
-}
+});
