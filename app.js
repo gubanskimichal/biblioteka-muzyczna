@@ -1,5 +1,5 @@
 /* Biblioteka muzyczna – PWA. Opracował SQ3GBN przy użyciu AI */
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
@@ -456,6 +456,18 @@ $('s-file').addEventListener('change', async e => {
   e.target.value = '';
 });
 
+/* ---------- Samoczynna aktualizacja: nowa wersja instaluje się i sama przeładowuje aplikację ---------- */
+function autoUpdate() {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  let pending = false, done = false;
+  const reload = () => { if (pending && !done && !document.querySelector('dialog[open]')) { done = true; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (had) { pending = true; reload(); } });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { reg.update().catch(() => {}); reload(); } });
+  }).catch(() => {});
+}
+
 /* ---------- Start (po wczytaniu karty.js) ---------- */
 addEventListener('online', () => { renderStatus(); sync(); });
 addEventListener('offline', renderStatus);
@@ -478,5 +490,5 @@ addEventListener('DOMContentLoaded', async () => {
   sync(); fillCards();
   setInterval(() => { if (!document.hidden) sync(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) autoUpdate();
 });
