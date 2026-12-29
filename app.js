@@ -1,5 +1,5 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '2.7.0';
+const VERSION = '2.7.1';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
@@ -25,11 +25,12 @@ const txt = (x, y) => String(x || '').localeCompare(String(y || ''), 'pl', { num
 const uniq = a => [...new Set(a.filter(v => v !== '' && v != null))].sort(txt);
 const ext = (url, label, cls = '') => url ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : '';
 
-/* TIDAL: na Androidzie adres „intent:” otwiera aplikację TIDAL; na komputerze otwiera się strona. */
+/* TIDAL na Androidzie (sprawdzone na telefonie): „intent:” otwiera zapisany link do albumu lub utworu, a wyszukiwanie tylko „tidal://search”. */
 const isAndroid = /Android/i.test(navigator.userAgent);
 function tidalLink(q, url, label = 'TIDAL') {
   const web = https(url) || 'https://tidal.com/search?q=' + enc(q);
   if (!isAndroid) return ext(web, label, 'td');
+  if (!https(url)) return `<a class="td" href="${esc('tidal://search?q=' + enc(q))}">${label}</a>`;
   const href = 'intent://' + web.replace(/^https:\/\//, '') + '#Intent;scheme=https;package=com.aspiro.tidal;S.browser_fallback_url=' + enc(web) + ';end';
   return `<a class="td" href="${esc(href)}">${label}</a>`;
 }

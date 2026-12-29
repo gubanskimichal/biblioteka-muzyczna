@@ -384,17 +384,7 @@ function enhanceEditSearch(table, row) {
     if (!$('dlg').open) showCard(table, row.id, true).then(() => changeEdition()).then(() => { if (i) cardScan(); });
   });
 }
-/* Który adres otwiera aplikację TIDAL na tym telefonie – sprawdza użytkownik. */
-function tidalTests() {
-  const intent = u => 'intent://' + u.replace(/^https:\/\//, '') + '#Intent;scheme=https;package=com.aspiro.tidal;end';
-  const url = https($('tdl-url').value.trim().split(/\s+/).find(x => /tidal\.com/.test(x)) || '');
-  const id = url.match(/\/(album|track|playlist|artist)\/([0-9a-f-]+)/i);
-  const list = [['A. Szukanie (jak teraz)', intent('https://tidal.com/search?q=Queen')], ['B. Szukanie przez tidal://', 'tidal://search?q=Queen'], ['C. Sama aplikacja', 'tidal://'],
-    ...(url ? [['D. Wklejony link', url], ['E. Wklejony link, wymuszona aplikacja', intent(url)]] : []), ...(id ? [['F. Wklejony album przez tidal://', 'tidal://' + id[1].toLowerCase() + '/' + id[2]]] : [])];
-  $('tdl-list').innerHTML = list.map(([n, h]) => `<a class="btn" href="${esc(h)}">${n}</a>`).join('');
-}
 function initSearch() {
-  $('tdl-url').oninput = tidalTests; tidalTests();
   $('chk-go').onclick = checkPreviews;
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
