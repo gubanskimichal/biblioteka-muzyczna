@@ -60,7 +60,7 @@ const mb = (() => {
 
 const norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/^\[(.*)\]$/, '$1').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/&/g, ' and ').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\bthe\b/g, ' ').replace(/\s+/g, ' ').trim();
-const cardKey = r => [norm(r.wykonawca), norm(r.album), r.mb_id || '', r.deezer_id || '', ...(r['lista utworów'] ? [r['lista utworów']] : [])].join('|');
+const cardKey = r => [norm(r.wykonawca), norm(r.album), r.mb_id || '', r.deezer_id || '', ...(r['numer katalogowy'] ? [r['numer katalogowy']] : []), ...(r['lista utworów'] ? [r['lista utworów']] : [])].join('|');
 const firstArtist = r => String(r.wykonawca || '').split(/[+,&]| and | i | feat\. /)[0].trim();
 /* „Miles Davis Quintet” pasuje do „Miles Davis”, ale „Perfect Disaster” nie pasuje do „Perfect”. */
 const artistOk = (r, name) => { const n = norm(name); return !!n && [r.wykonawca, ...String(r.wykonawca || '').split(/[+,&]| and /)].map(norm).filter(Boolean)
@@ -82,16 +82,22 @@ async function dzSearch(r) {
 
 const mbQuote = s => '"' + String(s).replace(/[\\"]/g, ' ') + '"';
 /* Szukamy po tytule wydania i albumu; format (winyl/CD) sprawdzamy sami, bo filtr serwisu gubi wydania. */
-async function mbSearch(r, table, minTs = 2) {
-  const t = mbQuote(r.album);
-  const j = await mb('release/?limit=100&query=' + enc(`(release:${t} OR releasegroup:${t}) AND artist:${mbQuote(firstArtist(r))}`));
+async function mbSearch(r, table) {
+  const t = mbQuote(r.album), who = mbQuote(firstArtist(r));
   const want = parseInt(r['liczba płyt'], 10) || 0, fmt = table === 'Moje CD' ? /CD/ : /Vinyl/;
-  return ((j && j.releases) || []).map(x => {
-    const media = x.media || [], name = (x['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join('');
-    return { x, discs: media.length, fmt: media.some(m => fmt.test(m.format || '')),
-      ts: Math.max(titleScore(r, x.title), titleScore(r, ((x['release-group'] || {}).title) || '')), artOk: artistOk(r, name) };
-  }).filter(c => c.fmt && c.artOk && c.ts >= minTs)
-    .sort((a, b) => b.ts - a.ts || (want ? (b.discs === want) - (a.discs === want) : 0) || (b.x.score - a.x.score) || txt(a.x.date || '9999', b.x.date || '9999'));
+  const cat = r['numer katalogowy'];
+  const run = async (query, score) => { const j = await mb('release/?limit=100&query=' + enc(query));
+    return ((j && j.releases) || []).map(x => {
+      const media = x.media || [], name = (x['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join('');
+      return { x, discs: media.length, fmt: media.some(m => fmt.test(m.format || '')), ts: score(x), artOk: artistOk(r, name) };
+    }).filter(c => c.fmt && c.artOk && c.ts >= 2); };
+  let L = await run(`(release:${t} OR releasegroup:${t}) AND artist:${who}`, x => Math.max(titleScore(r, x.title), titleScore(r, ((x['release-group'] || {}).title) || '')));
+  /* Nic po dokładnym tytule: numer katalogowy, potem tytuł z literówką lub w innej pisowni (Portrait – Porträt). */
+  const close = x => similar(r.album, x.title) === 1 && similar(x.title, r.album) === 1 ? 2 : 0;
+  if (!L.length && cat) L = await run(`catno:${mbQuote(cat)} AND artist:${who}`, () => 2);
+  if (!L.length && fuzzy(r.album)) L = await run(`release:(${fuzzy(r.album)}) AND artist:${who}`, close);
+  const sameCat = x => !!cat && ((x['label-info'] || []).some(l => norm(l['catalog-number']) === norm(cat)));
+  return L.sort((a, b) => sameCat(b.x) - sameCat(a.x) || b.ts - a.ts || (want ? (b.discs === want) - (a.discs === want) : 0) || (b.x.score - a.x.score) || txt(a.x.date || '9999', b.x.date || '9999'));
 }
 
 const sidePos = n => { const m = String(n || '').match(/^([A-Z]{1,2})[\s\-.]?(\d*)/); return m ? m[1] : ''; };
@@ -325,7 +331,7 @@ function tracksHtml(r, c) {
 }
 
 async function renderCard() {
-  const o = openCard, r = rowOf(o); if (!r) return;
+  const o = openCard, r = rowOf(o); if (!r || o.search) return; /* nie nadpisuj okna szukania */
   const c = cardOf(r), m = c && c.mb, img = coverOf(r, true);
   const own = await getPhotos(r.id);
   if (openCard !== o) return;
@@ -377,7 +383,7 @@ function initCards() {
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.dataset.act) return;
     const o = openCard;
-    if (b.dataset.back) renderCard();
+    if (b.dataset.back) { o.search = false; renderCard(); }
     if (b.dataset.editmine) $('card-edit').click();
     if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
     if (b.dataset.play) {

@@ -89,7 +89,7 @@ async function changeEdition(over) {
   const web = enc([q.wykonawca, q.album, q.katalog].filter(Boolean).join(' '));
   const sources = [['mb', 'MusicBrainz (wydania: strony, wytwórnia, numer)', () => srcMb(q, o.table)], ...(hasKey ? [['dg', 'Discogs (baza winyli i CD)', () => srcDg(q, o.table)]] : []),
     ['it', 'Apple Music / iTunes (okładka i utwory)', () => srcIt(q)], ['dz', 'Deezer (okładka i fragmenty)', () => srcDz(q)]];
-  hits = new Map();
+  hits = new Map(); o.search = true;
   $('card-body').innerHTML = `<h2>Szukaj w internecie</h2><div class="grid">
       <label>Wykonawca<input id="ch-a" value="${esc(q.wykonawca)}"></label><label>Tytuł albumu<input id="ch-q" value="${esc(q.album)}"></label>
       <label>Numer katalogowy<input id="ch-c" value="${esc(q.katalog)}"></label><label>Kod kreskowy<input id="ch-b" inputmode="numeric" value="${esc(q.kod)}"></label></div>
