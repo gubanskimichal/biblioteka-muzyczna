@@ -1,11 +1,11 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
 const TABLES = [...KOL.map(k => k.table), 'Utwory', 'Playlisty', 'Albumy', 'Sklepy'];
 const F_WISH = [['wykonawca','Wykonawca'],['album','Album'],['uwagi','Uwagi','wide']];
-const GRADES = ['M','NM','VG+','VG','G+','G','P'];
+const GRADES = ['M','NM','EX','VG+','VG','G+','G','P'];
 const fieldsKol = t => [['wykonawca','Wykonawca'],['album','Album'],['gatunek','Gatunek'],['rok wydania egzemplarza','Rok wydania egzemplarza'],
   ['wytwórnia','Wytwórnia'],['numer katalogowy','Numer katalogowy'],['kraj wydania','Kraj wydania'],['liczba płyt','Liczba płyt'],
   ...(t === 'Moje winyle' ? [['obroty (33/45/78)','Obroty (33/45/78)']] : []),

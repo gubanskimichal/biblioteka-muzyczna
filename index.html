@@ -72,6 +72,9 @@
     <details><summary>Sprawdź odsłuchy</summary>
       <p class="muted">Przechodzi po wszystkich płytach, dociąga brakujące fragmenty (▶) i pokazuje, czego nie ma i dlaczego. Trwa kilka minut lub dłużej.</p>
       <div class="row"><button id="chk-go" type="button">Sprawdź odsłuchy</button></div><p id="chk-msg" class="muted" role="status"></p><div id="chk-out"></div></details>
+    <details id="tdl"><summary>Test linków TIDAL (telefon)</summary>
+      <p class="muted">Stuknij po kolei każdy wariant, wróć do aplikacji i zapamiętaj literę, przy której otworzyła się aplikacja TIDAL. W TIDAL wybierz dowolny album → Udostępnij → Kopiuj link i wklej go niżej, wtedy pojawią się warianty D, E, F.</p>
+      <label>Link z TIDAL<input id="tdl-url" autocomplete="off"></label><div id="tdl-list" class="acts"></div></details>
     <details><summary>Dodatkowe źródło: Discogs</summary>
       <p class="muted">Discogs to duża baza winyli i CD. Załóż darmowe konto na <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com → Settings → Developers</a>, kliknij „Generate new token” i wklej tutaj. Klucz zostaje tylko w tym urządzeniu.</p>
       <label>Token Discogs<input id="s-dg" type="password" autocomplete="off"></label><div class="row"><button id="s-dg-save" type="button">Zapisz klucz</button></div></details>

@@ -369,7 +369,7 @@ async function renderCard() {
     </div></div>
     ${det('info', 'Informacje o wydaniu', rows(info) + `<p class="muted">Dane ${m ? 'z bazy MusicBrainz' : 'z serwisu Deezer'} dla wybranego wydania. Twój egzemplarz może się różnić.</p>` + (m ? ext('https://musicbrainz.org/release/' + m.id, 'Otwórz w MusicBrainz') : ''))}
     ${m && m.credits.length ? det('who', 'Kto grał i tworzył', rows(m.credits) + '<p class="muted">Role po angielsku, tak jak w bazie.</p>') : ''}
-    ${det('mine', 'Mój egzemplarz', rows(mine) + '<div class="acts"><button type="button" data-editmine="1">Uzupełnij</button></div>')}
+    ${det('mine', 'Mój egzemplarz', rows(mine) + '<div class="acts"><button type="button" data-editmine="1">Uzupełnij</button></div>' + gradeHelp())}
     <div class="acts"><button type="button" data-play="1">Słuchałem dzisiaj</button><span class="muted">${plays.length ? 'Odsłuchów: ' + plays.length + ', ostatni ' + esc(plays[plays.length - 1]) : 'Brak zapisanych odsłuchów'}${r['pożyczona komu'] ? ' · pożyczona: ' + esc(r['pożyczona komu']) : ''}</span></div>
     ${det('buy', '+ Informacje o zakupie', rows(BUY_FIELDS.map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}
     ${det('shop', 'Szukaj w sklepach', `<div class="acts">${shopLinks(r, o.table)}</div>`)}

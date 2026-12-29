@@ -26,6 +26,21 @@ function renderShops() {
   $('sh-list').innerHTML = myShops().map(s => `<li class="pl-tr" data-sid="${esc(s.id)}"><span class="x">${esc(s.nazwa)}<br><small class="muted">${esc(s.adres || 'bez adresu strony')}</small></span><button type="button" aria-label="Usuń sklep">✕</button></li>`).join('');
 }
 
+/* Ściągawka do stanów. Opisy skrócone ze źródeł podanych na dole. */
+const GRADE_HELP = [
+  ['M – Mint, idealny', 'nieużywana, często w folii, bez żadnych śladów', 'jak nowa'],
+  ['NM – Near Mint, prawie idealny', 'grana kilka razy, bez widocznego zużycia', 'prawie bez śladów, bez pisania i zagnieceń'],
+  ['EX – Excellent, świetny (skala brytyjska)', 'ślady grania, drobne ryski widoczne pod mocnym światłem, dźwięk prawie bez strat', 'lekkie zużycie lub zagniecenia'],
+  ['VG+ – Very Good Plus, bardzo dobry z plusem', 'lekkie rysy, których nie słychać', 'lekkie przetarcia na krawędziach'],
+  ['VG – Very Good, bardzo dobry', 'widoczne rysy, słychać trzaski w cichych miejscach, nie przeskakuje', 'większe zużycie, może być pęknięta krawędź'],
+  ['G+ – Good Plus, dobry z plusem', 'mocne ślady, stałe trzaski, zużyte rowki', '–'],
+  ['G – Good, dobry (w praktyce słaby)', 'duże zużycie, wyraźnie gorszy dźwięk', 'przetarcia w kształcie płyty, zagięcia, pęknięty grzbiet'],
+  ['P – Poor, zły', 'może przeskakiwać lub nie grać', 'podarta, niekompletna lub jej brak']];
+const gradeHelp = () => `<details class="wide"><summary>? Co oznaczają stany (M, NM, EX, VG…)</summary>
+  <p class="muted">W aplikacji „Stan płyty” to sam krążek, a „Stan okładki” to koperta lub okładka. W ogłoszeniach zapis typu VG+/G+ najczęściej znaczy płyta/okładka, ale niektóre sklepy brytyjskie podają najpierw okładkę. Sprawdź zasadę sprzedawcy.</p>
+  <table class="kv">${GRADE_HELP.map(([g, d, s]) => `<tr><td><b>${g}</b></td><td>Płyta: ${d}.<br>Okładka: ${s}.</td></tr>`).join('')}</table>
+  <p class="muted">Plus przy ocenie (np. EX+) sprzedawcy dopisują dla stanu trochę lepszego niż sama litera; w użytych źródłach EX+ nie ma osobnego opisu. Źródła: ${ext('https://musicgoldmine.com/pages/music-media-grading-guide', 'Goldmine')}, ${ext('https://www.mylegendvinyl.co.uk/record-grading/', 'My Legend Vinyl')}, ${ext('https://atlasrecords.co.uk/pages/grading', 'Atlas Records')}.</p></details>`;
+
 /* Dodatki w oknie edycji płyty: stan każdej płyty w albumie i lista miejsc zakupu. */
 function enhanceEdit(row) {
   const stan = $('e-stan płyty'), ile = $('e-liczba płyt'), miejsce = $('e-miejsce zakupu');
@@ -49,6 +64,7 @@ function enhanceEdit(row) {
   box.addEventListener('input', () => { stan.value = [...box.querySelectorAll('[data-disc]')].filter(x => x.value.trim()).map(x => x.dataset.disc + ': ' + x.value.trim()).join('; '); });
   ile.addEventListener('input', draw);
   draw();
+  block($('e-stan okładki')).innerHTML = gradeHelp();
   const chips = block(miejsce);
   const drawChips = () => {
     chips.innerHTML = '<div class="chips">' + shopSuggestions().map(s => `<button type="button" data-shop="${esc(s)}">${esc(s)}</button>`).join('') +
