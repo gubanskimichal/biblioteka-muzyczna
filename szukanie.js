@@ -78,6 +78,87 @@ async function srcDg(q, table) {
   return [...out.values()].sort((a, b) => b.score - a.score).slice(0, 12);
 }
 
+/* ---------- Biblioteki narodowe i Internet Archive ---------- */
+const squash = s => String(s || '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+/* „SX1796” → „SX 1796” (tak zapisuje Biblioteka Narodowa) */
+const spaceCat = s => String(s).replace(/([a-z])(\d)/gi, '$1 $2').trim();
+const clean = s => String(s || '').replace(/[\u0098\u009c]/g, '').replace(/\s*[\/:;,=]+\s*$/, '').trim();
+
+/* Biblioteka Narodowa (polskie płyty). Jej serwer nie wpuszcza stron www, więc pytamy przez Twój skrypt Google. */
+const marcAll = (b, tag, code) => ((b.marc && b.marc.fields) || []).filter(f => f[tag]).flatMap(f => (f[tag].subfields || []).filter(s => s[code]).map(s => s[code]));
+/* „Utwór / Kompozytor. Drugi ; Trzeci / Kompozytor.” → same tytuły (inicjały „J. Kern” nie dzielą wiersza) */
+const bnTracks = txt => String(txt || '').split(/(?<=[^\s.]{2})\.\s+|\s+;\s+|\s+--\s+/).map(x => x.split(' / ')[0].replace(/\.$/, '').trim()).filter(Boolean);
+async function bnAsk(params) {
+  if (!S.cfg.url || !S.cfg.token) throw new Error('Bibliotekę Narodową włączy połączenie z arkuszem („Więcej”).');
+  try { return (await api('GET', { action: 'bn', ...params })).bibs || []; }
+  catch (e) { throw new Error(/Nieznana akcja/.test(e.message) ? 'Biblioteka Narodowa zadziała po jednorazowej zgodzie w Google.' : 'Biblioteka Narodowa nie odpowiada: ' + e.message); }
+}
+async function srcBn(q, table) {
+  const out = new Map(), author = firstArtist(q);
+  const run = async p => (await bnAsk(p)).filter(b => /nagrani/i.test(b.kind || '')).forEach(b => out.set(b.id, b));
+  if (q.katalog) await run({ isbnIssn: spaceCat(q.katalog) });
+  if (q.album) await run({ title: q.album, author });
+  if (!out.size && author) await run({ author });
+  return [...out.values()].map(b => {
+    const title = clean(marcAll(b, '245', 'a')[0] || b.title), by = clean(marcAll(b, '245', 'c')[0]) || q.wykonawca;
+    const catno = clean(marcAll(b, '028', 'a')[0]), label = clean(marcAll(b, '028', 'b')[0]), year = (String(b.publicationYear || '').match(/^\d{4}$/) || [''])[0];
+    const form = clean(marcAll(b, '338', 'a')[0]), list = bnTracks(marcAll(b, '505', 'a')[0]), people = marcAll(b, '511', 'a')[0] || '';
+    const same = q.katalog && squash(catno) === squash(q.katalog), right = table === 'Moje CD' ? /kompakt|optycz|CD/i.test(form + marcAll(b, '300', 'a')[0]) : /p[łl]yta audio/i.test(form);
+    return { key: 'bn', id: String(b.id), title, artist: by, info: [b.publicationYear, label, catno, form, list.length ? list.length + ' utw.' : ''].filter(Boolean).join(' · '),
+      year, label, catno, list, people, genre: b.subject || b.genre || '', score: rate(q, author + ' ' + by + ' ' + (b.author || ''), title) + (same ? 2 : 0) + (right ? .3 : 0) };
+  }).filter(h => h.score > 1.2).sort((a, b) => b.score - a.score).slice(0, 8);
+}
+
+/* Niemiecka Biblioteka Narodowa (DNB) – m.in. płyty AMIGA z NRD. */
+async function dnbAsk(query) {
+  const r = await fetch('https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=50&query=' + enc(query));
+  if (!r.ok) throw new Error('DNB nie odpowiada');
+  return [...new DOMParser().parseFromString(await r.text(), 'text/xml').getElementsByTagNameNS('http://www.loc.gov/MARC21/slim', 'record')];
+}
+const xAll = (rec, tag, code) => [...rec.children].filter(d => d.getAttribute('tag') === tag).flatMap(d => [...d.children].filter(s => s.getAttribute('code') === code).map(s => s.textContent));
+async function srcDnb(q) {
+  const out = new Map(), word = s => norm(s).split(' ').filter(x => x.length > 2);
+  const artist = word(firstArtist(q)), title = word(q.album).slice(0, 5);
+  const run = async (words, cut) => (await dnbAsk(words.map(w => cut && w.length > 4 ? 'woe=' + w.slice(0, 5) + '*' : 'woe="' + w + '"').join(' and ') + ' and mat=music')).forEach(x => out.set((x.querySelector('[tag="001"]') || {}).textContent, x));
+  if (q.katalog) await run([q.katalog.replace(/\s/g, '')]);
+  if (artist.length + title.length) {
+    if (!out.size) await run([...artist, ...title]);
+    /* literówka lub inna pisownia: początki słów (Portr* = Portrait, Porträt), potem pomijamy po jednym słowie tytułu */
+    if (!out.size) await run([...artist, ...title], true);
+    for (let i = 0; !out.size && title.length > 1 && i < title.length; i++) await run([...artist, ...title.filter((_, j) => j !== i)], true);
+  }
+  return [...out.entries()].map(([id, x]) => {
+    const t = clean(xAll(x, '245', 'a')[0]), sub = clean(xAll(x, '245', 'b')[0]);
+    const by = clean(xAll(x, '100', 'a')[0] || xAll(x, '700', 'a')[0]).split(', ').reverse().join(' ');
+    const full = sub ? t + ' – ' + sub : t, catno = clean(xAll(x, '028', 'a')[0]), label = clean(xAll(x, '264', 'b')[0] || xAll(x, '260', 'b')[0]);
+    const year = ((xAll(x, '264', 'c')[0] || xAll(x, '260', 'c')[0] || '').match(/\d{4}/) || [''])[0];
+    const list = xAll(x, '505', 't').map(clean).filter(Boolean);
+    return { key: 'dnb', id, title: full, artist: by, info: [year, label, catno, list.length ? list.length + ' utw.' : ''].filter(Boolean).join(' · '), year, label, catno, list,
+      score: rate(q, by + ' ' + full, full) + (q.katalog && squash(catno).endsWith(squash(q.katalog)) ? 2 : 0) };
+  }).filter(h => h.score > 1.2).sort((a, b) => b.score - a.score).slice(0, 8);
+}
+
+/* Internet Archive: zdigitalizowane nagrania, przydaje się głównie dla okładek. */
+async function srcIa(q) {
+  const words = s => norm(s).split(' ').filter(x => x.length > 2).join(' ');
+  const t = words(q.album), a = words(firstArtist(q)); if (!t) return [];
+  const r = await fetch('https://archive.org/advancedsearch.php?output=json&rows=25&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=year&q=' + enc(`title:(${t}) AND mediatype:audio` + (a ? ` AND (creator:(${a}) OR title:(${a}))` : '')));
+  if (!r.ok) throw new Error('Internet Archive nie odpowiada');
+  return (((await r.json()).response || {}).docs || []).map(d => {
+    const by = [].concat(d.creator || '').join(', '), title = String([].concat(d.title)[0]);
+    return { key: 'ia', id: d.identifier, title, artist: by, info: String(d.year || ''), img: 'https://archive.org/services/img/' + enc(d.identifier), score: rate(q, by + ' ' + title, title) };
+  }).filter(h => h.score > 1.2).sort((a, b) => b.score - a.score).slice(0, 6);
+}
+
+/* Strony, których aplikacja nie może czytać sama: otwieramy w przeglądarce. */
+function webLinks(q) {
+  const s = [q.wykonawca, q.album].filter(Boolean).join(' '), g = site => 'https://www.google.com/search?q=' + enc('site:' + site + ' ' + s);
+  return [['https://www.discogs.com/search/?type=release&q=' + enc(s), 'Discogs'], [g('jazzmusicarchives.com'), 'Jazz Music Archives'], [g('rateyourmusic.com'), 'Rate Your Music'],
+    [g('allmusic.com'), 'AllMusic'], [g('45cat.com'), '45cat (single)'], [g('polona.pl'), 'Polona'],
+    ['https://www.google.com/search?q=' + enc(s + ' ' + (q.katalog || '') + ' vinyl'), 'Google'], ['https://www.google.com/search?tbm=isch&q=' + enc(s + ' vinyl cover'), 'Google: okładki']]
+    .map(([u, n]) => ext(u, n)).join('');
+}
+
 /* ---------- Okno „Szukaj w innych źródłach” ---------- */
 let hits = new Map();
 const hitBtn = h => { hits.set(h.key + h.id, h); return `<button type="button" class="ed" data-hit="${esc(h.key + h.id)}">${h.img ? `<img src="${esc(h.img)}" alt="">` : ''}<span><b>${esc(h.title)}</b><br>${esc(h.artist)} · ${esc(h.info)}</span></button>`; };
@@ -86,15 +167,17 @@ async function changeEdition(over) {
   const mbd = (cardOf(row) || {}).mb || {};
   const q = over || { wykonawca: row.wykonawca || '', album: row.album || '', katalog: row['numer katalogowy'] || '', kod: '' };
   const hasKey = !!(await kvGet('dgKey'));
-  const web = enc([q.wykonawca, q.album, q.katalog].filter(Boolean).join(' '));
   const sources = [['mb', 'MusicBrainz (wydania: strony, wytwórnia, numer)', () => srcMb(q, o.table)], ...(hasKey ? [['dg', 'Discogs (baza winyli i CD)', () => srcDg(q, o.table)]] : []),
-    ['it', 'Apple Music / iTunes (okładka i utwory)', () => srcIt(q)], ['dz', 'Deezer (okładka i fragmenty)', () => srcDz(q)]];
+    ['it', 'Apple Music / iTunes (okładka i utwory)', () => srcIt(q)], ['dz', 'Deezer (okładka i fragmenty)', () => srcDz(q)],
+    ['bn', 'Biblioteka Narodowa (polskie płyty, utwory, muzycy)', () => srcBn(q, o.table)], ['dnb', 'Niemiecka Biblioteka Narodowa (m.in. AMIGA)', () => srcDnb(q)], ['ia', 'Internet Archive (okładki starszych nagrań)', () => srcIa(q)]];
   hits = new Map(); o.search = true;
   $('card-body').innerHTML = `<h2>Szukaj w internecie</h2><div class="grid">
       <label>Wykonawca<input id="ch-a" value="${esc(q.wykonawca)}"></label><label>Tytuł albumu<input id="ch-q" value="${esc(q.album)}"></label>
       <label>Numer katalogowy<input id="ch-c" value="${esc(q.katalog)}"></label><label>Kod kreskowy<input id="ch-b" inputmode="numeric" value="${esc(q.kod)}"></label></div>
-    <div class="acts"><button type="button" data-find="1">Szukaj</button>${ext('https://www.discogs.com/search/?type=release&q=' + web, 'Discogs w przeglądarce')}${ext('https://www.google.com/search?q=' + web + '+vinyl', 'Google')}<button type="button" data-own="1">Wpisz utwory sam</button><button type="button" data-back="1">Wróć</button></div>
+    <div class="acts"><button type="button" data-find="1">Szukaj</button><button type="button" data-own="1">Wpisz utwory sam</button><button type="button" data-back="1">Wróć</button></div>
     ${hasKey ? '' : '<p class="muted">Discogs (najwięcej winyli) włączysz w „Więcej” → „Dodatkowe źródło: Discogs”.</p>'}
+    <h3>Otwórz w przeglądarce</h3><div class="acts">${webLinks(q)}</div>
+    <p class="muted">Z tych stron aplikacja nie czyta sama. Okładkę możesz dodać zdjęciem („Z aparatu” / „Z galerii”) albo adresem obrazka w „Edytuj” → „Własna okładka”.</p>
     ${sources.map(([k, n]) => `<h3>${n}</h3><div id="src-${k}"><p class="muted">Szukam…</p></div>`).join('')}`;
   const box = $('ch-q');
   sources.forEach(async ([k, , run]) => {
@@ -126,6 +209,13 @@ async function applyHit(h) {
     if (img && https(img.uri)) r.okladka_url = img.uri;
     fill('wytwórnia', lab.name); fill('numer katalogowy', lab.catno); fill('kraj wydania', d.country); fill('rok wydania egzemplarza', d.year || ''); fill('gatunek', (d.styles || [])[0] || (d.genres || [])[0]);
   }
+  if (h.key === 'bn' || h.key === 'dnb') {
+    if (h.list.length) r['lista utworów'] = fmtTracks(h.list.map((title, i) => ({ pos: (i + 1) + '.', title })));
+    fill('wytwórnia', h.label); fill('numer katalogowy', h.catno); fill('rok wydania egzemplarza', h.year); fill('gatunek', h.genre);
+    fill('kraj wydania', h.key === 'bn' ? 'Polska' : ''); fill('uwagi', h.people ? 'Muzycy: ' + h.people : '');
+    if (!h.list.length) toast('Uzupełniono dane. To źródło nie ma listy utworów.');
+  }
+  if (h.key === 'ia') r.okladka_url = h.img;
   delete CARDS.map[r.id]; saveRow(o.table, r); showCard(o.table, r.id);
 }
 
