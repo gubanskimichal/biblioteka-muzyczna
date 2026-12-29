@@ -89,3 +89,11 @@ dialog label{margin:6px 0}
   #print table{width:100%;border-collapse:collapse}#print th,#print td{border:1px solid #999;padding:2px 4px;text-align:left;vertical-align:top}
   #print tr{break-inside:avoid}
 }
+button.full{width:100%;margin-bottom:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{font-size:14px;min-height:36px;padding:4px 10px}
+.cropwrap{text-align:center}#crop-area{display:inline-block;position:relative;touch-action:none;line-height:0;overflow:hidden}
+#crop-view{max-width:100%;max-height:52vh}
+#crop-box{position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 2000px #0007;cursor:move}
+#crop-box i{position:absolute;width:32px;height:32px;background:var(--acc);border:2px solid #fff;border-radius:6px}
+[data-h=nw]{left:0;top:0}[data-h=ne]{right:0;top:0}[data-h=sw]{left:0;bottom:0}[data-h=se]{right:0;bottom:0}
+#a-video{width:100%;max-height:40vh;border-radius:8px;background:#000}

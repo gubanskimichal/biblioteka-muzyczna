@@ -125,11 +125,14 @@ async function caaImages(mbid) {
     front: !!i.front, label: (i.types || []).map(t => IMG_NAMES[t] || t).join(', ') || 'zdjęcie' }));
 }
 
-async function fetchCard(r, table) {
+/* quick = tylko szybka okładka i utwory z Deezera; szczegóły (MusicBrainz) doczytujemy w drugim przebiegu. */
+async function fetchCard(r, table, quick) {
   const key = cardKey(r), c = { key, at: Date.now(), images: [], tracks: [], notes: [] };
+  const prev = CARDS.map[r.id], reuse = prev && prev.partial && prev.key === key && prev.dz;
   /* Deezer: okładka i fragmenty */
   let dzTracks = [];
-  try {
+  if (reuse) { c.dz = prev.dz; c.dzSure = prev.dzSure; dzTracks = prev.tracks; }
+  else try {
     let id = r.deezer_id;
     if (!id) { const b = (await dzSearch(r))[0]; if (b && b.artOk && b.ts >= 2) { id = b.a.id; c.dzSure = b.ts === 3 && b.a.nb_tracks > 2 && !/demo|single|karaoke|tribute/i.test(b.a.title); } } else c.dzSure = true;
     if (id) {
@@ -138,6 +141,7 @@ async function fetchCard(r, table) {
       dzTracks = (t.data || []).map(x => ({ t: x.title, d: x.duration, disc: x.disk_number || 1, pos: '', side: '', dz: x.id, bpm: null }));
     }
   } catch (e) { c.notes.push(e.message); }
+  if (quick) { c.tracks = dzTracks; c.partial = true; if (c.notes.length) c.retry = true; return c; }
   /* MusicBrainz: wydanie ze stronami */
   try {
     let got = null;
@@ -168,7 +172,7 @@ async function fetchCard(r, table) {
 const CARDS = { map: {}, busy: false, err: '' };
 const cardOf = r => { const c = CARDS.map[r.id]; return c && c.key === cardKey(r) ? c : null; };
 const saveCards = () => kvSet('cards2', CARDS.map);
-const stale = c => !c || (c.retry && Date.now() - c.at > 3e5) || (c.none && Date.now() - c.at > 7 * 864e5);
+const stale = c => !c || c.partial || (c.retry && Date.now() - c.at > 3e5) || (c.none && Date.now() - c.at > 7 * 864e5);
 function coverOf(r, big) {
   if (https(r.okladka_url)) return r.okladka_url;
   const c = cardOf(r) || {}, f = (c.images || []).find(i => i.front);
@@ -183,8 +187,17 @@ const labelOf = r => r['wytwórnia'] || ((cardOf(r) || {}).mb || {}).label || ''
 async function fillCards() {
   if (CARDS.busy || !navigator.onLine) return;
   CARDS.busy = true; CARDS.err = '';
-  const tried = new Set();
+  const tried = new Set(), quickTried = new Set();
   try {
+    /* 1. przebieg: okładki wszystkich płyt (szybko) */
+    for (;;) {
+      const r = allKol().find(x => !quickTried.has(x.id) && !cardOf(x));
+      if (!r) break;
+      quickTried.add(r.id);
+      CARDS.map[r.id] = await fetchCard(r, r._t, true);
+      await saveCards(); renderAll();
+    }
+    /* 2. przebieg: szczegóły wydań */
     for (;;) {
       const r = allKol().find(x => !tried.has(x.id) && stale(cardOf(x)));
       if (!r) break;
@@ -227,6 +240,14 @@ async function addPhoto(rec, data) {
   const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   await savePhotos(rec, (await getPhotos(rec)).concat({ id, data }));
   await editQueue(q => q.concat({ op: 'put', id, rec }));
+  syncSoon();
+  return id;
+}
+/* Poprawione zdjęcie zastępuje stare na tym samym miejscu. */
+async function replacePhoto(rec, oldId, data) {
+  const id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  await savePhotos(rec, (await getPhotos(rec)).map(p => p.id === oldId ? { id, data } : p));
+  await editQueue(q => q.filter(x => x.id !== oldId).concat({ op: 'put', id, rec }, { op: 'del', id: oldId, rec }));
   syncSoon();
 }
 async function removePhoto(rec, id) {
@@ -271,7 +292,8 @@ function shopLinks(r, table) {
     ext(v ? 'https://allegro.pl/kategoria/plyty-winylowe-261040?string=' + q : 'https://allegro.pl/listing?string=' + q + '+CD', 'Allegro') +
     (v ? ext('https://winylownia.pl/pl/search.html?text=' + q, 'Winylownia') + ext('https://pyrawinyl.pl/pl/search.html?text=' + q, 'Pyra Winyl') : '') +
     ext('https://www.google.com/maps/search/?api=1&query=' + enc('Longplay Vinyl Shop Polna 22 Poznań'), 'Longplay (mapa)') +
-    ext('https://www.google.com/maps/search/?api=1&query=' + enc('Perola Records Szamarzewskiego 11 Poznań'), 'Perola (mapa)');
+    ext('https://www.google.com/maps/search/?api=1&query=' + enc('Perola Records Szamarzewskiego 11 Poznań'), 'Perola (mapa)') +
+    customShopLinks(q);
 }
 
 function tracksHtml(r, c) {
@@ -302,12 +324,12 @@ async function renderCard() {
   const open = [...$('card-body').querySelectorAll('details[open]')].map(d => d.dataset.k);
   const det = (k, title, body) => `<details data-k="${k}" ${open.includes(k) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   const rows = list => '<table class="kv">' + list.filter(x => x[1]).map(([n, v]) => `<tr><td>${esc(n)}</td><td>${esc(v)}</td></tr>`).join('') + '</table>';
-  const mine = fieldsKol(o.table).filter(([k]) => !['wykonawca', 'album', 'okladka_url', ...BUY_FIELDS].includes(k)).map(([k, n]) => [n, r[k]]);
+  const mine = fieldsKol(o.table).filter(([k]) => !['wykonawca', 'album', 'okladka_url', ...BUY_FIELDS].includes(k)).map(([k, n]) => [n.replace(' (puste = w domu)', ''), r[k] || '—']);
   const info = m ? [['Tytuł w bazie', m.title], ['Artyści', m.artists], ['Pierwsze wydanie albumu', m.first], ['Data tego wydania', m.date], ['Kraj', m.country],
       ['Wytwórnia', m.label], ['Numer katalogowy', m.catno], ['Kod kreskowy', m.barcode], ['Nośnik', m.format + (m.discs > 1 ? ' × ' + m.discs : '')], ['Gatunek', m.genres.join(', ')]]
     : c && c.dz ? [['Tytuł w serwisie', c.dz.title], ['Artysta', c.dz.artist], ['Data w serwisie', c.dz.date], ['Wytwórnia', c.dz.label]] : [];
   const gal = (c ? c.images : []).map(i => `<figure><a href="${esc(https(i.big))}" target="_blank" rel="noopener"><img src="${esc(https(i.url))}" alt="${esc(i.label)}" loading="lazy"></a><figcaption>${esc(i.label)}</figcaption></figure>`).join('') +
-    own.map(p => `<figure><img src="${esc(p.data)}" alt="Twoje zdjęcie"><figcaption>Twoje <button type="button" data-rmph="${esc(p.id)}" aria-label="Usuń zdjęcie">✕</button></figcaption></figure>`).join('');
+    own.map(p => `<figure><img src="${esc(p.data)}" alt="Twoje zdjęcie"><figcaption><button type="button" data-crop="${esc(p.id)}">Kadruj / obróć</button> <button type="button" data-rmph="${esc(p.id)}" aria-label="Usuń zdjęcie">✕</button></figcaption></figure>`).join('');
   const plays = String(r['odsłuchy'] || '').split(';').filter(Boolean);
   const warn = c && !c.none && ((m && !c.mbSure) || (!m && c.dz && !c.dzSure));
   $('card-body').innerHTML = `<div class="card-top">
@@ -321,7 +343,7 @@ async function renderCard() {
     </div></div>
     ${det('info', 'Informacje o wydaniu', rows(info) + `<p class="muted">Dane ${m ? 'z bazy MusicBrainz' : 'z serwisu Deezer'} dla wybranego wydania. Twój egzemplarz może się różnić.</p>` + (m ? ext('https://musicbrainz.org/release/' + m.id, 'Otwórz w MusicBrainz') : ''))}
     ${m && m.credits.length ? det('who', 'Kto grał i tworzył', rows(m.credits) + '<p class="muted">Role po angielsku, tak jak w bazie.</p>') : ''}
-    ${det('mine', 'Mój egzemplarz', rows(mine))}
+    ${det('mine', 'Mój egzemplarz', rows(mine) + '<div class="acts"><button type="button" data-editmine="1">Uzupełnij</button></div>')}
     <div class="acts"><button type="button" data-play="1">Słuchałem dzisiaj</button><span class="muted">${plays.length ? 'Odsłuchów: ' + plays.length + ', ostatni ' + esc(plays[plays.length - 1]) : 'Brak zapisanych odsłuchów'}${r['pożyczona komu'] ? ' · pożyczona: ' + esc(r['pożyczona komu']) : ''}</span></div>
     ${det('buy', '+ Informacje o zakupie', rows(BUY_FIELDS.map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}
     ${det('shop', 'Szukaj w sklepach', `<div class="acts">${shopLinks(r, o.table)}</div>`)}
@@ -363,6 +385,8 @@ function initCards() {
     const b = e.target.closest('button'); if (!b || b.dataset.act) return;
     const o = openCard;
     if (b.dataset.back) renderCard();
+    if (b.dataset.editmine) $('card-edit').click();
+    if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
     if (b.dataset.find) changeEdition($('ch-q').value.trim());
     if (b.dataset.play) {
       const r = rowOf(o), today = new Date().toLocaleDateString('sv-SE');
@@ -382,8 +406,10 @@ function initCards() {
   $('card-body').addEventListener('change', async e => {
     if (!e.target.matches('[data-ph]')) return;
     const o = openCard;
-    try { for (const f of e.target.files) await addPhoto(o.id, await shrink(f, 1400)); toast('Dodano zdjęcie'); } catch (err) { toast(err.message); }
+    let last = null, n = 0;
+    try { for (const f of e.target.files) { last = await addPhoto(o.id, await shrink(f, 1400)); n++; } toast('Dodano zdjęcie'); } catch (err) { toast(err.message); }
     renderCard(); renderAll();
+    if (n === 1) openCrop(o.id, last);
   });
   $('card-close').onclick = () => $('card').close();
   $('card-change').onclick = () => changeEdition();

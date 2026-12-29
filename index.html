@@ -26,6 +26,7 @@
 <main>
   <section id="v-plyty">
     <div class="bar"><input id="qk" type="search" placeholder="Szukaj: wykonawca, album, utwór, nr…"><button id="k-random" title="Wylosuj płytę">Losuj</button><button id="add-photo" class="pri">+ Płyta</button></div>
+    <button id="add-scan" class="full">▌│▌ Dodaj płytę kodem kreskowym</button>
     <details><summary>Filtry i sortowanie <span id="k-count"></span></summary><div class="grid">
       <label>Nośnik<select id="k-typ"><option value="">wszystkie</option><option value="Moje winyle">winyl</option><option value="Moje CD">CD</option></select></label><label>Gatunek<select id="k-gat"></select></label><label>Wykonawca<select id="k-wyk"></select></label><label>Dekada<select id="k-dek"></select></label><label>Wytwórnia<select id="k-wyt"></select></label><label>Kraj wydania<select id="k-kraj"></select></label>
       <label>Ulubione<select id="k-fav"><option value="">wszystkie płyty</option><option value="1">z ulubionym utworem</option></select></label>
@@ -58,6 +59,12 @@
     <h2>Spisy kolekcji</h2>
     <div class="row"><button id="x-pdf">PDF (drukuj → Zapisz jako PDF)</button><button id="x-xlsx">Excel (.xlsx)</button><button id="s-export">Kopia danych (JSON)</button></div>
     <p class="muted">Spisy wg numeru, zespołów, płyt i gatunków. Bez cen.</p>
+    <details><summary>Moje sklepy</summary>
+      <ul id="sh-list" class="trk"></ul>
+      <label>Nazwa sklepu<input id="sh-n"></label>
+      <label>Adres strony (opcjonalnie)<input id="sh-a" type="url" inputmode="url"></label>
+      <p class="muted">Jeśli w adresie wyszukiwania w miejscu szukanej frazy wpiszesz {szukaj}, link od razu wyszuka płytę.</p>
+      <div class="row"><button id="sh-add" type="button">Dodaj sklep</button></div></details>
     <details><summary>Wartość kolekcji</summary><p id="s-value"></p></details>
     <details><summary>Rozpoznawanie okładek ze zdjęcia</summary>
       <p class="muted">Wymaga darmowego klucza API (hasła do usługi) Google Gemini z <a href='https://aistudio.google.com/apikey' target='_blank' rel='noopener'>aistudio.google.com</a>. Zdjęcie okładki jest wtedy wysyłane do Google. Klucz zostaje tylko w tym urządzeniu.</p>
@@ -75,6 +82,9 @@
 <dialog id="card"><div id="card-body"></div><div class="row end foot"><button type="button" id="card-change">Zmień wydanie</button><button type="button" id="card-edit">Edytuj</button><span class="sp"></span><button type="button" id="card-close" class="pri">Zamknij</button></div></dialog>
 <dialog id="add"><h2>Dodaj płytę</h2>
   <label>Nośnik<select id="a-typ"><option value="Moje winyle">winyl</option><option value="Moje CD">CD</option></select></label>
+  <div class="row"><button type="button" id="a-scan" class="pri">Skanuj kod kreskowy</button></div>
+  <video id="a-video" playsinline muted hidden></video>
+  <div class="bar"><input id="a-code" inputmode="numeric" placeholder="albo wpisz cyfry kodu" aria-label="Cyfry kodu kreskowego"><button type="button" id="a-codef">Szukaj kod</button></div>
   <div class="row"><label class="btn">Zrób zdjęcie<input id="a-cam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn">Z galerii<input id="a-gal" type="file" accept="image/*" hidden></label></div>
   <img id="a-prev" alt="Twoje zdjęcie" hidden>
   <p id="a-msg" class="muted" role="status"></p>
@@ -88,5 +98,9 @@
 <script src="app.js"></script>
 <script src="karty.js"></script>
 <script src="widoki.js"></script>
+<script src="narzedzia.js"></script>
+<dialog id="crop"><h2>Kadruj i obróć</h2><p class="muted">Przeciągnij rogi ramki.</p><div class="cropwrap"><div id="crop-area"><canvas id="crop-view"></canvas><div id="crop-box"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
+  <div class="row"><button type="button" id="crop-l">↺ Obróć w lewo</button><button type="button" id="crop-r">↻ Obróć w prawo</button></div>
+  <div class="row end"><button type="button" id="crop-no">Anuluj</button><button type="button" id="crop-ok" class="pri">Zapisz</button></div></dialog>
 </body>
 </html>

@@ -1,15 +1,15 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
-const TABLES = [...KOL.map(k => k.table), 'Utwory', 'Playlisty', 'Albumy'];
+const TABLES = [...KOL.map(k => k.table), 'Utwory', 'Playlisty', 'Albumy', 'Sklepy'];
 const F_WISH = [['wykonawca','Wykonawca'],['album','Album'],['uwagi','Uwagi','wide']];
 const GRADES = ['M','NM','VG+','VG','G+','G','P'];
 const fieldsKol = t => [['wykonawca','Wykonawca'],['album','Album'],['gatunek','Gatunek'],['rok wydania egzemplarza','Rok wydania egzemplarza'],
   ['wytwórnia','Wytwórnia'],['numer katalogowy','Numer katalogowy'],['kraj wydania','Kraj wydania'],['liczba płyt','Liczba płyt'],
   ...(t === 'Moje winyle' ? [['obroty (33/45/78)','Obroty (33/45/78)']] : []),
-  ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu (rrrr-mm-dd)'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['pożyczona komu','Pożyczona komu (puste = w domu)'],['uwagi','Uwagi','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
+  ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['pożyczona komu','Pożyczona komu (puste = w domu)'],['uwagi','Uwagi','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
 const BUY_FIELDS = ['data zakupu', 'cena zakupu (zł)', 'miejsce zakupu'];
 const F_UTW = [['tytul','Tytuł'],['wykonawca','Wykonawca'],['album','Album'],['rok','Rok'],['gatunek','Gatunek'],['bpm','BPM (tempo)'],['czas','Czas (mm:ss)'],['tidal_url','Link TIDAL (https)'],['youtube','YouTube (puste = wyszukiwanie)'],['uwagi','Uwagi','wide']];
 
@@ -99,6 +99,7 @@ function openEdit(table, row) {
     `<datalist id="dl-stan">${GRADES.map(v => `<option value="${v}">`).join('')}</datalist><datalist id="dl-wyk">${uniq(allKol().map(a => a.wykonawca)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>
      <datalist id="dl-gat">${uniq(allKol().map(u => u.gatunek)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
   $('dlg-del').hidden = isNew;
+  if (K) enhanceEdit(row);
   $('dlg').showModal();
 }
 function initCore() {
@@ -207,7 +208,7 @@ function autoUpdate() {
 
 /* ---------- Start (po wczytaniu pozostałych plików) ---------- */
 addEventListener('DOMContentLoaded', async () => {
-  initCore(); initCards(); initViews();
+  initCore(); initCards(); initViews(); initTools();
   $('ver').textContent = VERSION;
   await idbOpen();
   const d = (await kvGet('data')) || {};

@@ -253,7 +253,8 @@ async function addRecord(h) {
 function openAdd() {
   shot = null; found = []; dupAsk = '';
   ['a-wyk', 'a-alb', 'a-cam', 'a-gal'].forEach(i => $(i).value = ''); $('a-res').innerHTML = ''; $('a-prev').hidden = true;
-  addMsg('Zrób zdjęcie okładki albo kodu kreskowego z tyłu płyty, albo wpisz nazwę.');
+  $('a-code').value = '';
+  addMsg('Zeskanuj kod kreskowy, zrób zdjęcie okładki albo wpisz nazwę.');
   $('add').showModal();
 }
 
@@ -329,7 +330,7 @@ function renderAll() {
   if (v === 'ulubione') renderUlubione();
   if (v === 'playlisty') renderPlaylisty();
   if (v === 'kupic') renderKupic();
-  if (v === 'ustawienia') renderValue();
+  if (v === 'ustawienia') { renderValue(); renderShops(); }
 }
 
 function initViews() {
