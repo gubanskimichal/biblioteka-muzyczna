@@ -1,5 +1,5 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
@@ -9,7 +9,7 @@ const GRADES = ['M','NM','VG+','VG','G+','G','P'];
 const fieldsKol = t => [['wykonawca','Wykonawca'],['album','Album'],['gatunek','Gatunek'],['rok wydania egzemplarza','Rok wydania egzemplarza'],
   ['wytwórnia','Wytwórnia'],['numer katalogowy','Numer katalogowy'],['kraj wydania','Kraj wydania'],['liczba płyt','Liczba płyt'],
   ...(t === 'Moje winyle' ? [['obroty (33/45/78)','Obroty (33/45/78)']] : []),
-  ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['pożyczona komu','Pożyczona komu (puste = w domu)'],['uwagi','Uwagi','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
+  ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['pożyczona komu','Pożyczona komu (puste = w domu)'],['uwagi','Uwagi','wide'],['lista utworów','Lista utworów (jeden w wierszu, np. „A1 Tytuł 3:20”)','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
 const BUY_FIELDS = ['data zakupu', 'cena zakupu (zł)', 'miejsce zakupu'];
 const F_UTW = [['tytul','Tytuł'],['wykonawca','Wykonawca'],['album','Album'],['rok','Rok'],['gatunek','Gatunek'],['bpm','BPM (tempo)'],['czas','Czas (mm:ss)'],['tidal_url','Link TIDAL (https)'],['youtube','YouTube (puste = wyszukiwanie)'],['uwagi','Uwagi','wide']];
 
@@ -93,13 +93,13 @@ function openEdit(table, row) {
   row = row ? { ...row } : K ? { id: nextId(table) } : { id: newId(table[0].toLowerCase()), utwory: '' };
   dlgCtx = { table, row, fields };
   $('dlg-title').textContent = (isNew ? 'Nowy: ' : 'Edycja: ') + (K ? K.one + ' (nr ' + row.id + ')' : table === 'Utwory' ? 'utwór' : table === 'Albumy' ? 'płyta do kupienia' : 'playlista');
-  $('dlg-body').innerHTML = fields.map(([k, n, w]) => `<label class="${w || ''}">${esc(n)}${k === 'uwagi' || k === 'opis'
+  $('dlg-body').innerHTML = fields.map(([k, n, w]) => `<label class="${w || ''}">${esc(n)}${k === 'uwagi' || k === 'opis' || k === 'lista utworów'
     ? `<textarea id="e-${k}">${esc(row[k] ?? '')}</textarea>`
     : `<input id="e-${k}" value="${esc(row[k] ?? '')}" list="${k === 'wykonawca' ? 'dl-wyk' : k === 'gatunek' ? 'dl-gat' : k.startsWith('stan ') ? 'dl-stan' : ''}">`}</label>`).join('') +
     `<datalist id="dl-stan">${GRADES.map(v => `<option value="${v}">`).join('')}</datalist><datalist id="dl-wyk">${uniq(allKol().map(a => a.wykonawca)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>
      <datalist id="dl-gat">${uniq(allKol().map(u => u.gatunek)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
   $('dlg-del').hidden = isNew;
-  if (K) enhanceEdit(row);
+  if (K) { enhanceEdit(row); enhanceEditSearch(table, row); }
   $('dlg').showModal();
 }
 function initCore() {
@@ -208,7 +208,7 @@ function autoUpdate() {
 
 /* ---------- Start (po wczytaniu pozostałych plików) ---------- */
 addEventListener('DOMContentLoaded', async () => {
-  initCore(); initCards(); initViews(); initTools();
+  initCore(); initCards(); initViews(); initTools(); initSearch();
   $('ver').textContent = VERSION;
   await idbOpen();
   const d = (await kvGet('data')) || {};

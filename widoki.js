@@ -184,10 +184,10 @@ function onAction(e) {
 /* ---------- Dodawanie płyty ze zdjęcia ---------- */
 let found = [], shot = null;
 const AI_PROMPT = 'Na zdjęciu jest okładka płyty z muzyką. Podaj wykonawcę i tytuł albumu. Jeśli nie masz pewności, zostaw puste pole. Odpowiedz tylko JSON: {"wykonawca":"","album":""}';
-async function askAI(dataUrl, key) {
+async function askAI(dataUrl, key, prompt = AI_PROMPT) {
   const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify({ contents: [{ parts: [{ text: AI_PROMPT }, { inline_data: { mime_type: 'image/jpeg', data: dataUrl.split(',')[1] } }] }], generationConfig: { responseMimeType: 'application/json' } }) });
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: dataUrl.split(',')[1] } }] }], generationConfig: { responseMimeType: 'application/json' } }) });
   if (!r.ok) throw new Error('Usługa rozpoznawania odpowiedziała błędem ' + r.status);
   const j = await r.json();
   return JSON.parse(j.candidates[0].content.parts.map(p => p.text || '').join(''));

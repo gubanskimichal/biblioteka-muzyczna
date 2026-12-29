@@ -60,10 +60,10 @@ const mb = (() => {
 
 const norm = s => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/^\[(.*)\]$/, '$1').replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/&/g, ' and ').replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').replace(/\bthe\b/g, ' ').replace(/\s+/g, ' ').trim();
-const cardKey = r => [norm(r.wykonawca), norm(r.album), r.mb_id || '', r.deezer_id || ''].join('|');
-const firstArtist = r => String(r.wykonawca || '').split(/[+,]| feat\. /)[0].trim();
+const cardKey = r => [norm(r.wykonawca), norm(r.album), r.mb_id || '', r.deezer_id || '', ...(r['lista utworów'] ? [r['lista utworów']] : [])].join('|');
+const firstArtist = r => String(r.wykonawca || '').split(/[+,&]| and | i | feat\. /)[0].trim();
 /* „Miles Davis Quintet” pasuje do „Miles Davis”, ale „Perfect Disaster” nie pasuje do „Perfect”. */
-const artistOk = (r, name) => { const n = norm(name); return !!n && String(r.wykonawca || '').split(/[+,&]/).map(norm).filter(Boolean)
+const artistOk = (r, name) => { const n = norm(name); return !!n && [r.wykonawca, ...String(r.wykonawca || '').split(/[+,&]| and /)].map(norm).filter(Boolean)
   .some(x => n === x || (' ' + x + ' ').includes(' ' + n + ' ') || new RegExp('^' + x + ' (and|quintet|quartet|trio|sextet|band|orchestra)\\b').test(n) || (' ' + n + ' ').includes(' and ' + x + ' ')); };
 const titleScore = (r, t) => { const a = norm(t), b = norm(r.album); return a === b ? 3 : a.startsWith(b + ' ') ? 2 : a.includes(b) ? 1 : 0; };
 
@@ -141,7 +141,9 @@ async function fetchCard(r, table, quick) {
       dzTracks = (t.data || []).map(x => ({ t: x.title, d: x.duration, disc: x.disk_number || 1, pos: '', side: '', dz: x.id, bpm: null }));
     }
   } catch (e) { c.notes.push(e.message); }
-  if (quick) { c.tracks = dzTracks; c.partial = true; if (c.notes.length) c.retry = true; return c; }
+  /* Lista wpisana przez Ciebie (albo wybrana z innego źródła) ma pierwszeństwo. */
+  const own = parseTracks(r['lista utworów']);
+  if (quick) { c.tracks = own.length ? own : dzTracks; c.partial = true; if (c.notes.length) c.retry = true; return c; }
   /* MusicBrainz: wydanie ze stronami */
   try {
     let got = null;
@@ -164,7 +166,13 @@ async function fetchCard(r, table, quick) {
     const map = new Map(dzTracks.map(t => [norm(t.t), t]));
     c.tracks.forEach(t => { const m = map.get(norm(t.t)); if (m) { t.dz = m.dz; if (!t.d) t.d = m.d; } });
   } else c.tracks = dzTracks;
-  if (!c.mb && !c.dz) c.none = true;
+  if (own.length) {
+    const known = new Map(c.tracks.map(t => [norm(t.t), t]));
+    own.forEach(t => { const m = known.get(norm(t.t)); if (m) { t.dz = m.dz; if (!t.d) t.d = m.d; } });
+    try { await enrichTracks(r, own.filter(t => !t.dz)); } catch (e) { c.notes.push(e.message); }
+    c.tracks = own;
+  }
+  if (!c.mb && !c.dz && !own.length) c.none = true;
   if (c.notes.length) c.retry = true;
   return c;
 }
@@ -306,7 +314,7 @@ function tracksHtml(r, c) {
   });
   const discs = uniq(c.tracks.map(t => t.disc)), sides = c.tracks.some(t => t.side);
   let out = `<h3>Utwory · całość ${total(c.tracks)}</h3>`;
-  if (!sides && kolOf(openCard.table).prefix === 'w') out += '<p class="muted">Źródło nie podaje podziału na strony A i B dla tego wydania. Spróbuj „Zmień wydanie”.</p>';
+  if (!sides && kolOf(openCard.table).prefix === 'w') out += '<p class="muted">Źródło nie podaje podziału na strony A i B dla tego wydania. Spróbuj „Szukaj dalej”.</p>';
   let lastDisc = null;
   for (const g of groups) {
     if (discs.length > 1 && g.disc !== lastDisc) { out += `<h4 class="disc">Płyta ${esc(g.disc)} · ${total(c.tracks.filter(t => t.disc === g.disc))}</h4>`; lastDisc = g.disc; }
@@ -324,7 +332,7 @@ async function renderCard() {
   const open = [...$('card-body').querySelectorAll('details[open]')].map(d => d.dataset.k);
   const det = (k, title, body) => `<details data-k="${k}" ${open.includes(k) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   const rows = list => '<table class="kv">' + list.filter(x => x[1]).map(([n, v]) => `<tr><td>${esc(n)}</td><td>${esc(v)}</td></tr>`).join('') + '</table>';
-  const mine = fieldsKol(o.table).filter(([k]) => !['wykonawca', 'album', 'okladka_url', ...BUY_FIELDS].includes(k)).map(([k, n]) => [n.replace(' (puste = w domu)', ''), r[k] || '—']);
+  const mine = fieldsKol(o.table).filter(([k]) => !['wykonawca', 'album', 'okladka_url', 'lista utworów', ...BUY_FIELDS].includes(k)).map(([k, n]) => [n.replace(' (puste = w domu)', ''), r[k] || '—']);
   const info = m ? [['Tytuł w bazie', m.title], ['Artyści', m.artists], ['Pierwsze wydanie albumu', m.first], ['Data tego wydania', m.date], ['Kraj', m.country],
       ['Wytwórnia', m.label], ['Numer katalogowy', m.catno], ['Kod kreskowy', m.barcode], ['Nośnik', m.format + (m.discs > 1 ? ' × ' + m.discs : '')], ['Gatunek', m.genres.join(', ')]]
     : c && c.dz ? [['Tytuł w serwisie', c.dz.title], ['Artysta', c.dz.artist], ['Data w serwisie', c.dz.date], ['Wytwórnia', c.dz.label]] : [];
@@ -336,7 +344,7 @@ async function renderCard() {
     <div class="card-cov">${img ? `<img src="${esc(img)}" alt="Okładka">` : '<div class="nocov">♪</div>'}</div>
     <div class="card-info"><h2>${esc(r.wykonawca)} – <i>${esc(r.album)}</i></h2>
       <div class="tags"><span class="tag b">${kolOf(o.table).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}${yearOf(r) ? `<span class="tag">${esc(yearOf(r))}</span>` : ''}</div>
-      ${!c ? '<p class="muted">Pobieram dane… (potrzebny internet)</p>' : c.none ? '<p class="warn">Nie znalazłem tej płyty. Użyj „Zmień wydanie” albo popraw nazwę w „Edytuj”.</p>' : ''}
+      ${!c ? '<p class="muted">Pobieram dane… (potrzebny internet)</p>' : c.none ? '<p class="warn">Nie znalazłem tej płyty. Użyj „Szukaj dalej” albo w „Edytuj” wpisz utwory lub spisz je ze zdjęcia.</p>' : ''}
       ${warn ? '<p class="warn">Dopasowanie niepewne – sprawdź okładkę i utwory.</p>' : ''}
       ${c && c.notes.length ? `<p class="warn">Część danych nie doszła: ${esc(c.notes.join(', '))}. Spróbuję ponownie.</p>` : ''}
       <div class="acts">${tidalLink(r.wykonawca + ' ' + r.album)}${ext(c && c.dz ? c.dz.link : '', 'Deezer')}${ext('https://www.youtube.com/results?search_query=' + enc(r.wykonawca + ' ' + r.album), 'YouTube')}</div>
@@ -365,21 +373,6 @@ async function showCard(table, id) {
   }
 }
 
-async function changeEdition(title) {
-  const o = openCard, row = rowOf(o); if (!row) return;
-  const r = typeof title === 'string' && title ? { ...row, album: title } : row;
-  $('card-body').innerHTML = '<p>Szukam wydań…</p>';
-  const [a, b] = await Promise.allSettled([mbSearch(r, o.table, 0), dzSearch(r)]);
-  if (openCard !== o) return;
-  const M = a.status === 'fulfilled' ? a.value.slice(0, 20) : [], D = b.status === 'fulfilled' ? b.value.filter(x => x.artOk).slice(0, 8) : [];
-  $('card-body').innerHTML = `<h2>Wybierz wydanie</h2><div class="bar"><input id="ch-q" value="${esc(r.album)}" aria-label="Szukany tytuł"><button type="button" data-find="1">Szukaj</button></div><p class="muted">Nie ma Twojej płyty? Wpisz inny tytuł, np. krótszy.</p><h3>Wydanie płyty (strony, wytwórnia, numer)</h3>` +
-    (M.map(({ x, discs }) => { const li = (x['label-info'] || [])[0] || {};
-      return `<button type="button" class="ed" data-mb="${esc(x.id)}"><span><b>${esc(x.title)}</b><br>${esc([x.date, x.country, li.label && li.label.name, li['catalog-number'], discs + ' × ' + ((x.media[0] || {}).format || '')].filter(Boolean).join(' · '))}</span></button>`; }).join('') || '<p class="muted">Brak wyników.</p>') +
-    '<h3>Okładka i fragmenty utworów</h3>' +
-    (D.map(({ a }) => `<button type="button" class="ed" data-dz="${esc(a.id)}"><img src="${esc(https(a.cover_medium))}" alt=""><span><b>${esc(a.title)}</b><br>${esc(a.artist && a.artist.name)} · ${esc(a.nb_tracks)} utw.</span></button>`).join('') || '<p class="muted">Brak wyników.</p>') +
-    '<button type="button" data-back="1">Wróć</button>';
-}
-
 function initCards() {
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.dataset.act) return;
@@ -387,16 +380,10 @@ function initCards() {
     if (b.dataset.back) renderCard();
     if (b.dataset.editmine) $('card-edit').click();
     if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
-    if (b.dataset.find) changeEdition($('ch-q').value.trim());
     if (b.dataset.play) {
       const r = rowOf(o), today = new Date().toLocaleDateString('sv-SE');
       saveRow(o.table, { ...r, 'odsłuchy': String(r['odsłuchy'] || '').split(';').filter(Boolean).concat(today).slice(-200).join(';') });
       renderCard(); toast('Zapisano odsłuch');
-    }
-    if (b.dataset.dz || b.dataset.mb) {
-      const r = { ...rowOf(o) };
-      if (b.dataset.dz) r.deezer_id = b.dataset.dz; else r.mb_id = b.dataset.mb;
-      delete CARDS.map[r.id]; saveRow(o.table, r); showCard(o.table, r.id);
     }
     if (b.dataset.rmph) {
       if (b.textContent !== 'Usunąć?') { b.textContent = 'Usunąć?'; return; }

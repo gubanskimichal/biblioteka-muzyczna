@@ -69,6 +69,9 @@
     <details><summary>Rozpoznawanie okładek ze zdjęcia</summary>
       <p class="muted">Wymaga darmowego klucza API (hasła do usługi) Google Gemini z <a href='https://aistudio.google.com/apikey' target='_blank' rel='noopener'>aistudio.google.com</a>. Zdjęcie okładki jest wtedy wysyłane do Google. Klucz zostaje tylko w tym urządzeniu.</p>
       <label>Klucz API<input id="s-ai" type="password" autocomplete="off"></label><div class="row"><button id="s-ai-save">Zapisz klucz</button></div></details>
+    <details><summary>Dodatkowe źródło: Discogs</summary>
+      <p class="muted">Discogs to duża baza winyli i CD. Załóż darmowe konto na <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com → Settings → Developers</a>, kliknij „Generate new token” i wklej tutaj. Klucz zostaje tylko w tym urządzeniu.</p>
+      <label>Token Discogs<input id="s-dg" type="password" autocomplete="off"></label><div class="row"><button id="s-dg-save" type="button">Zapisz klucz</button></div></details>
     <details><summary>Połączenie z arkuszem</summary>
       <label>Adres API (kończy się na /exec)<input id="s-url" type="url"></label>
       <label>Token<input id="s-token" type="password" autocomplete="off"></label>
@@ -79,7 +82,7 @@
 </main>
 <dialog id="dlg"><form id="dlg-form" method="dialog"><h2 id="dlg-title"></h2><div id="dlg-body"></div>
   <div class="row end"><button type="button" id="dlg-del" class="danger">Usuń</button><span class="sp"></span><button type="button" id="dlg-cancel">Anuluj</button><button type="submit" class="pri">Zapisz</button></div></form></dialog>
-<dialog id="card"><div id="card-body"></div><div class="row end foot"><button type="button" id="card-change">Zmień wydanie</button><button type="button" id="card-edit">Edytuj</button><span class="sp"></span><button type="button" id="card-close" class="pri">Zamknij</button></div></dialog>
+<dialog id="card"><div id="card-body"></div><div class="row end foot"><button type="button" id="card-change">Szukaj dalej</button><button type="button" id="card-edit">Edytuj</button><span class="sp"></span><button type="button" id="card-close" class="pri">Zamknij</button></div></dialog>
 <dialog id="add"><h2>Dodaj płytę</h2>
   <label>Nośnik<select id="a-typ"><option value="Moje winyle">winyl</option><option value="Moje CD">CD</option></select></label>
   <div class="row"><button type="button" id="a-scan" class="pri">Skanuj kod kreskowy</button></div>
@@ -99,6 +102,7 @@
 <script src="karty.js"></script>
 <script src="widoki.js"></script>
 <script src="narzedzia.js"></script>
+<script src="szukanie.js"></script>
 <dialog id="crop"><h2>Kadruj i obróć</h2><p class="muted">Przeciągnij rogi ramki.</p><div class="cropwrap"><div id="crop-area"><canvas id="crop-view"></canvas><div id="crop-box"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div></div>
   <div class="row"><button type="button" id="crop-l">↺ Obróć w lewo</button><button type="button" id="crop-r">↻ Obróć w prawo</button></div>
   <div class="row end"><button type="button" id="crop-no">Anuluj</button><button type="button" id="crop-ok" class="pri">Zapisz</button></div></dialog>
