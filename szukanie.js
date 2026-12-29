@@ -256,7 +256,7 @@ const LIST_PROMPT = 'Na zdjęciu jest spis utworów płyty (tył okładki albo e
 async function tracksFromPhoto(file, target, msg) {
   try {
     const key = await kvGet('aiKey');
-    if (!key) { msg.textContent = 'Automatyczne czytanie zdjęcia wymaga klucza Gemini („Więcej”). Bez klucza: otwórz zdjęcie w Obiektywie Google, skopiuj tekst i wklej go tutaj.'; return; }
+    if (!key) { msg.textContent = 'Automatyczne czytanie zdjęcia wymaga klucza Gemini („Więcej”). Bez klucza: zrób zdjęcie spisu w Obiektywie Google, skopiuj tekst i wklej go tutaj.'; return; }
     msg.textContent = 'Czytam zdjęcie…';
     const j = await askAI(await shrink(file, 1600), key, LIST_PROMPT);
     if (!j.lista) { msg.textContent = 'Nie odczytałem listy. Zrób wyraźniejsze zdjęcie.'; return; }
@@ -268,9 +268,9 @@ async function tracksFromPhoto(file, target, msg) {
 function enhanceEditSearch(table, row) {
   const area = $('e-lista utworów');
   const tools = document.createElement('div'); tools.className = 'wide';
-  tools.innerHTML = '<div class="acts"><label class="btn">Spisz utwory ze zdjęcia<input type="file" accept="image/*" hidden></label></div><p class="muted" role="status"></p>';
+  tools.innerHTML = '<p>Spisz utwory ze zdjęcia</p><div class="acts"><label class="btn">Z aparatu<input type="file" accept="image/*" capture="environment" hidden></label><label class="btn">Z galerii<input type="file" accept="image/*" hidden></label></div><p class="muted" role="status"></p>';
   area.closest('label').after(tools);
-  tools.querySelector('input').onchange = e => { if (e.target.files[0]) tracksFromPhoto(e.target.files[0], area, tools.querySelector('p')); e.target.value = ''; };
+  tools.onchange = e => { if (e.target.files[0]) tracksFromPhoto(e.target.files[0], area, tools.querySelector('[role=status]')); e.target.value = ''; };
   const top = document.createElement('div'); top.className = 'wide';
   top.innerHTML = '<div class="acts"><button type="button">Zapisz i szukaj w internecie</button></div>';
   $('dlg-body').prepend(top);
