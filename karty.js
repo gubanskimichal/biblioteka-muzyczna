@@ -370,7 +370,7 @@ async function renderCard() {
     ${det('info', 'Informacje o wydaniu', rows(info) + `<p class="muted">Dane ${m ? 'z bazy MusicBrainz' : 'z serwisu Deezer'} dla wybranego wydania. Twój egzemplarz może się różnić.</p>` + (m ? ext('https://musicbrainz.org/release/' + m.id, 'Otwórz w MusicBrainz') : ''))}
     ${m && m.credits.length ? det('who', 'Kto grał i tworzył', rows(m.credits) + '<p class="muted">Role po angielsku, tak jak w bazie.</p>') : ''}
     ${det('mine', 'Mój egzemplarz', rows(mine) + '<div class="acts"><button type="button" data-editmine="1">Uzupełnij</button></div>' + gradeHelp())}
-    <div class="acts"><button type="button" data-play="1">Słuchałem dzisiaj</button><span class="muted">${plays.length ? 'Odsłuchów: ' + plays.length + ', ostatni ' + esc(plays[plays.length - 1]) : 'Brak zapisanych odsłuchów'}${r['pożyczona komu'] ? ' · pożyczona: ' + esc(r['pożyczona komu']) : ''}</span></div>
+    <div class="acts"><label>Data odsłuchu <input type="date" id="play-date" value="${new Date().toLocaleDateString('sv-SE')}" max="${new Date().toLocaleDateString('sv-SE')}"></label><button type="button" data-play="1">Zapisz odsłuch</button><span class="muted">${plays.length ? 'Odsłuchów: ' + plays.length + ', ostatni ' + esc(plays[plays.length - 1]) : 'Brak zapisanych odsłuchów'}${r['pożyczona komu'] ? ' · pożyczona: ' + esc(r['pożyczona komu']) : ''}</span></div>
     ${det('buy', '+ Informacje o zakupie', rows(BUY_FIELDS.map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}
     ${det('shop', 'Szukaj w sklepach', `<div class="acts">${shopLinks(r, o.table)}</div>`)}
     <h3>Zdjęcia</h3><div class="gal">${gal || '<p class="muted">Brak zdjęć w bazie. Możesz dodać własne.</p>'}</div>
@@ -411,9 +411,11 @@ function initCards() {
     if (b.dataset.editmine) $('card-edit').click();
     if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
     if (b.dataset.play) {
-      const r = rowOf(o), today = new Date().toLocaleDateString('sv-SE');
-      saveRow(o.table, { ...r, 'odsłuchy': String(r['odsłuchy'] || '').split(';').filter(Boolean).concat(today).slice(-200).join(';') });
-      renderCard(); toast('Zapisano odsłuch');
+      const r = rowOf(o), today = new Date().toLocaleDateString('sv-SE'), day = $('play-date').value;
+      if (!day || day > today) { toast('Wybierz datę – dzisiejszą lub wcześniejszą'); return; }
+      /* Po sortowaniu „ostatni” to najpóźniejsza data, także gdy dopisujesz odsłuch wstecz. */
+      saveRow(o.table, { ...r, 'odsłuchy': String(r['odsłuchy'] || '').split(';').filter(Boolean).concat(day).sort().slice(-200).join(';') });
+      renderCard(); toast('Zapisano odsłuch: ' + day);
     }
     if (b.dataset.rmph) {
       if (b.textContent !== 'Usunąć?') { b.textContent = 'Usunąć?'; return; }
