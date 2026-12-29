@@ -186,7 +186,7 @@ async function dzPreview(r, title) {
 }
 /* Po otwarciu karty: najpierw Deezer dla wszystkich braków, potem iTunes. „seek” = już sprawdzone. */
 const filling = new Set();
-async function fillPreviews(table, id) {
+async function fillPreviews(table, id, go = () => openCard && openCard.id === id) {
   const row = () => live(table).find(x => x.id === id);
   /* Karta może się w trakcie zmienić (dociągane szczegóły), więc za każdym razem bierzemy aktualną. */
   const card = () => { const r = row(); return r && cardOf(r); };
@@ -194,6 +194,7 @@ async function fillPreviews(table, id) {
   const put = (title, data) => ((card() || {}).tracks || []).filter(t => norm(t.t) === norm(title)).forEach(t => Object.assign(t, data));
   if (!row() || !navigator.onLine || filling.has(id) || !todo().length) return;
   filling.add(id);
+  let problem = '';
   const show = async () => { await saveCards(); if (openCard && openCard.id === id && !playing) await renderCard(); };
   try {
     await show();
@@ -205,13 +206,55 @@ async function fillPreviews(table, id) {
       try { const p = await dzPreview(row(), t.t); if (p) { put(t.t, p); await show(); } }
       catch (e) { if (++fails >= 2 && card()) card().dzErr = true; }
     }
-    while (todo().length && openCard && openCard.id === id) { /* po zamknięciu karty nie pytamy dalej */
+    if (fails >= 2) problem = 'Deezer nie odpowiada';
+    while (todo().length && go()) { /* po zamknięciu karty nie pytamy dalej */
       const t = todo()[0];
       put(t.t, { ...await itPreview(row(), t.t), seek: 1 }); await show();
     }
-  } catch (e) { /* brak sieci lub limit: spróbujemy przy następnym otwarciu */ }
+  } catch (e) { problem = 'iTunes nie odpowiada'; /* brak sieci lub limit: spróbujemy przy następnym otwarciu */ }
   filling.delete(id);
   await show();
+  return problem;
+}
+
+/* ---------- „Więcej” → Sprawdź odsłuchy: cała kolekcja po kolei ---------- */
+let checking = false;
+function checkRow(r, problem) {
+  const c = cardOf(r), tracks = (c && c.tracks) || [], missing = tracks.filter(t => !t.dz && !t.pv);
+  const head = `${esc(r.id)} · ${esc(r.wykonawca)} – ${esc(r.album)}: <b>${tracks.length ? (tracks.length - missing.length) + ' z ' + tracks.length + ' ▶' : 'brak listy utworów'}</b>`;
+  let why = '';
+  if (!tracks.length) why = 'Nie mam listy utworów. Otwórz płytę i użyj „Szukaj dalej” albo spisz utwory ze zdjęcia.';
+  else if (missing.length) why = problem || missing.some(t => !t.seek) ? 'Nie sprawdzone do końca' + (problem ? ' (' + problem + ')' : '') + '. Uruchom sprawdzanie jeszcze raz za kilka minut.'
+    : 'Deezer i iTunes nie mają fragmentu tego wykonawcy pod tym tytułem. Zostają przyciski YT i TIDAL.';
+  return `<details><summary>${head}</summary>${why ? `<p class="muted">${esc(why)}</p>` : '<p class="muted">Wszystkie utwory mają fragment.</p>'}${missing.length ? '<ul>' + missing.map(t => `<li>${esc([t.pos, t.t].filter(Boolean).join(' '))}</li>`).join('') + '</ul>' : ''}</details>`;
+}
+async function checkPreviews() {
+  const btn = $('chk-go'), msg = $('chk-msg'), out = $('chk-out');
+  if (checking) { checking = false; msg.textContent = 'Przerywam po tej płycie…'; return; }
+  if (!navigator.onLine) { msg.textContent = 'Potrzebny internet.'; return; }
+  checking = true; btn.textContent = 'Przerwij'; out.innerHTML = '';
+  const list = allKol(); let done = 0, all = 0, have = 0;
+  for (const r of list) {
+    if (!checking) break;
+    msg.textContent = `Sprawdzam ${done + 1} z ${list.length}: ${r.wykonawca} – ${r.album}… Zostaw aplikację otwartą.`;
+    let problem = '';
+    try {
+      const c = cardOf(r);
+      if (!c || stale(c) || c.none) await loadCard(r, r._t);
+      ((cardOf(r) || {}).tracks || []).forEach(t => { delete t.seek; });
+      problem = await fillPreviews(r._t, r.id, () => checking);
+      if (/iTunes/.test(problem || '') && checking) { /* limit zapytań: czekamy minutę i próbujemy raz jeszcze */
+        msg.textContent = 'iTunes ogranicza liczbę pytań. Czekam minutę…'; await sleep(61000);
+        problem = await fillPreviews(r._t, r.id, () => checking);
+      }
+    } catch (e) { problem = e.message; }
+    const tracks = (cardOf(r) || {}).tracks || [];
+    all += tracks.length; have += tracks.filter(t => t.dz || t.pv).length; done++;
+    out.insertAdjacentHTML('beforeend', checkRow(r, problem));
+  }
+  await saveCards(); renderAll();
+  msg.textContent = `${checking ? 'Gotowe' : 'Przerwano'}. Sprawdzone płyty: ${done} z ${list.length}. Fragmenty ma ${have} z ${all} utworów.`;
+  checking = false; btn.textContent = 'Sprawdź odsłuchy';
 }
 
 /* ---------- Okno „Szukaj w innych źródłach” ---------- */
@@ -341,6 +384,7 @@ function enhanceEditSearch(table, row) {
   });
 }
 function initSearch() {
+  $('chk-go').onclick = checkPreviews;
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.scan) cardScan();

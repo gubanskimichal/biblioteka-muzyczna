@@ -69,6 +69,9 @@
     <details><summary>Rozpoznawanie okładek ze zdjęcia</summary>
       <p class="muted">Wymaga darmowego klucza API (hasła do usługi) Google Gemini z <a href='https://aistudio.google.com/apikey' target='_blank' rel='noopener'>aistudio.google.com</a>. Zdjęcie okładki jest wtedy wysyłane do Google. Klucz zostaje tylko w tym urządzeniu.</p>
       <label>Klucz API<input id="s-ai" type="password" autocomplete="off"></label><div class="row"><button id="s-ai-save">Zapisz klucz</button></div></details>
+    <details><summary>Sprawdź odsłuchy</summary>
+      <p class="muted">Przechodzi po wszystkich płytach, dociąga brakujące fragmenty (▶) i pokazuje, czego nie ma i dlaczego. Trwa kilka minut lub dłużej.</p>
+      <div class="row"><button id="chk-go" type="button">Sprawdź odsłuchy</button></div><p id="chk-msg" class="muted" role="status"></p><div id="chk-out"></div></details>
     <details><summary>Dodatkowe źródło: Discogs</summary>
       <p class="muted">Discogs to duża baza winyli i CD. Załóż darmowe konto na <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com → Settings → Developers</a>, kliknij „Generate new token” i wklej tutaj. Klucz zostaje tylko w tym urządzeniu.</p>
       <label>Token Discogs<input id="s-dg" type="password" autocomplete="off"></label><div class="row"><button id="s-dg-save" type="button">Zapisz klucz</button></div></details>
