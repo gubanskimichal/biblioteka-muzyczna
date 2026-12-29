@@ -96,4 +96,4 @@ button.full{width:100%;margin-bottom:10px}
 #crop-box{position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 2000px #0007;cursor:move}
 #crop-box i{position:absolute;width:32px;height:32px;background:var(--acc);border:2px solid #fff;border-radius:6px}
 [data-h=nw]{left:0;top:0}[data-h=ne]{right:0;top:0}[data-h=sw]{left:0;bottom:0}[data-h=se]{right:0;bottom:0}
-#a-video{width:100%;max-height:40vh;border-radius:8px;background:#000}
+#a-video,#ch-video{width:100%;max-height:40vh;border-radius:8px;background:#000}

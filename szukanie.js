@@ -174,7 +174,8 @@ async function changeEdition(over) {
   $('card-body').innerHTML = `<h2>Szukaj w internecie</h2><div class="grid">
       <label>Wykonawca<input id="ch-a" value="${esc(q.wykonawca)}"></label><label>Tytuł albumu<input id="ch-q" value="${esc(q.album)}"></label>
       <label>Numer katalogowy<input id="ch-c" value="${esc(q.katalog)}"></label><label>Kod kreskowy<input id="ch-b" inputmode="numeric" value="${esc(q.kod)}"></label></div>
-    <div class="acts"><button type="button" data-find="1">Szukaj</button><button type="button" data-own="1">Wpisz utwory sam</button><button type="button" data-back="1">Wróć</button></div>
+    <video id="ch-video" playsinline muted hidden></video><p id="ch-msg" class="muted" role="status"></p>
+    <div class="acts"><button type="button" data-find="1">Szukaj</button><button type="button" id="ch-scan" data-scan="1">Skanuj kod kreskowy</button><button type="button" data-own="1">Wpisz utwory sam</button><button type="button" data-back="1">Wróć</button></div>
     ${hasKey ? '' : '<p class="muted">Discogs (najwięcej winyli) włączysz w „Więcej” → „Dodatkowe źródło: Discogs”.</p>'}
     <h3>Otwórz w przeglądarce</h3><div class="acts">${webLinks(q)}</div>
     <p class="muted">Z tych stron aplikacja nie czyta sama. Okładkę możesz dodać zdjęciem („Z aparatu” / „Z galerii”) albo adresem obrazka w „Edytuj” → „Własna okładka”.</p>
@@ -217,6 +218,11 @@ async function applyHit(h) {
   }
   if (h.key === 'ia') r.okladka_url = h.img;
   delete CARDS.map[r.id]; saveRow(o.table, r); showCard(o.table, r.id);
+}
+
+/* Skaner w oknie „Szukaj w internecie”: odczytany kod trafia do pola i od razu szukamy. */
+function cardScan() {
+  scanInto($('ch-video'), $('ch-scan'), m => { $('ch-msg').textContent = m; }, async code => { $('ch-b').value = code; await changeEdition(readQuery()); });
 }
 
 /* ---------- Lista utworów wpisana, wklejona lub spisana ze zdjęcia ---------- */
@@ -272,17 +278,18 @@ function enhanceEditSearch(table, row) {
   area.closest('label').after(tools);
   tools.onchange = e => { if (e.target.files[0]) tracksFromPhoto(e.target.files[0], area, tools.querySelector('[role=status]')); e.target.value = ''; };
   const top = document.createElement('div'); top.className = 'wide';
-  top.innerHTML = '<div class="acts"><button type="button">Zapisz i szukaj w internecie</button></div>';
+  top.innerHTML = '<div class="acts"><button type="button">Zapisz i szukaj w internecie</button><button type="button">Zapisz i skanuj kod kreskowy</button></div>';
   $('dlg-body').prepend(top);
-  top.querySelector('button').onclick = () => {
+  top.querySelectorAll('button').forEach((b, i) => b.onclick = () => {
     $('dlg-form').requestSubmit();
-    if (!$('dlg').open) showCard(table, row.id).then(() => changeEdition());
-  };
+    if (!$('dlg').open) showCard(table, row.id, true).then(() => changeEdition()).then(() => { if (i) cardScan(); });
+  });
 }
 function initSearch() {
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.find) changeEdition(readQuery());
+    if (b.dataset.scan) cardScan();
+    if (b.dataset.find) { stopScan(); changeEdition(readQuery()); }
     if (b.dataset.own) $('card-edit').click();
     if (b.dataset.hit) {
       b.disabled = true;

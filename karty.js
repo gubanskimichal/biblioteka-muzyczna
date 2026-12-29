@@ -367,13 +367,14 @@ async function renderCard() {
     ${tracksHtml(r, c)}`;
 }
 
-async function showCard(table, id) {
+/* noFetch: od razu przechodzimy do szukania, bez czekania na pobieranie karty. */
+async function showCard(table, id, noFetch) {
   openCard = { table, id };
   $('card-body').innerHTML = '';
   await renderCard(); if (!$('card').open) $('card').showModal();
   $('card').scrollTop = 0;
   const o = openCard, r = rowOf(o);
-  if (r && stale(cardOf(r)) && navigator.onLine) {
+  if (!noFetch && r && stale(cardOf(r)) && navigator.onLine) {
     try { CARDS.map[r.id] = await fetchCard(r, table); await saveCards(); renderAll(); } catch (e) { toast(e.message); }
     if (openCard === o) renderCard();
   }
@@ -383,7 +384,7 @@ function initCards() {
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.dataset.act) return;
     const o = openCard;
-    if (b.dataset.back) { o.search = false; renderCard(); }
+    if (b.dataset.back) { o.search = false; stopScan(); renderCard(); }
     if (b.dataset.editmine) $('card-edit').click();
     if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
     if (b.dataset.play) {
@@ -407,5 +408,5 @@ function initCards() {
   $('card-close').onclick = () => $('card').close();
   $('card-change').onclick = () => changeEdition();
   $('card-edit').onclick = () => { const o = openCard; $('card').close(); openEdit(o.table, rowOf(o)); };
-  $('card').addEventListener('close', () => { openCard = null; stopPreview(); });
+  $('card').addEventListener('close', () => { openCard = null; stopPreview(); stopScan(); });
 }

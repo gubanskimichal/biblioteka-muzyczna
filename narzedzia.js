@@ -132,28 +132,53 @@ function initCrop() {
 }
 
 /* ---------- Kod kreskowy: skanowanie kamerą na żywo i wpisywanie cyfr ---------- */
-let scanStream = null;
+let scanStream = null, scanUi = null;
 function stopScan() {
   if (scanStream) scanStream.getTracks().forEach(t => t.stop());
-  scanStream = null; $('a-video').hidden = true; $('a-scan').textContent = 'Skanuj kod kreskowy';
+  scanStream = null;
+  if (scanUi) { scanUi.video.hidden = true; scanUi.button.textContent = 'Skanuj kod kreskowy'; scanUi = null; }
 }
-async function startScan() {
-  if (scanStream) { stopScan(); return; }
-  if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { addMsg('Ta przeglądarka nie czyta kodów z kamery. Wpisz cyfry spod pasków i kliknij „Szukaj kod”.'); return; }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    if (!$('add').open) { stream.getTracks().forEach(t => t.stop()); return; }
-    scanStream = stream;
-    const v = $('a-video'); v.srcObject = stream; v.hidden = false; await v.play();
-    $('a-scan').textContent = 'Zatrzymaj skanowanie'; addMsg('Skieruj aparat na kod kreskowy z tyłu okładki.');
+/* Czytnik: wbudowany w przeglądarkę (np. Chrome na Androidzie), a gdy go brak (np. Windows, iPhone) – biblioteka zxing.js. */
+let zxing = null;
+const loadZxing = () => zxing || (zxing = new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = 'zxing.js'; s.onload = () => ok(window.ZXing);
+  s.onerror = () => { zxing = null; s.remove(); no(new Error('Nie udało się wczytać czytnika kodów.')); };
+  document.head.append(s);
+}));
+async function makeReader() {
+  if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes('ean_13')) {
     const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+    return async v => ((await det.detect(v).catch(() => []))[0] || {}).rawValue;
+  }
+  const Z = await loadZxing(), F = Z.BarcodeFormat, reader = new Z.MultiFormatReader(), canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  reader.setHints(new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]], [Z.DecodeHintType.TRY_HARDER, true]]));
+  return async v => {
+    if (!v.videoWidth) return '';
+    canvas.width = v.videoWidth; canvas.height = v.videoHeight; ctx.drawImage(v, 0, 0);
+    try { return reader.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); } catch (e) { return ''; }
+  };
+}
+/* Skanowanie w dowolnym oknie: obraz z aparatu w „video”, po odczytaniu kodu wołamy onCode. */
+async function scanInto(video, button, say, onCode) {
+  if (scanStream) { const same = scanUi && scanUi.video === video; stopScan(); if (same) return; }
+  if (!navigator.mediaDevices) { say('Ta przeglądarka nie daje dostępu do aparatu. Wpisz cyfry spod pasków.'); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (!video.closest('dialog').open || !video.isConnected) { stream.getTracks().forEach(t => t.stop()); return; }
+    scanStream = stream; scanUi = { video, button };
+    video.srcObject = stream; video.hidden = false; await video.play();
+    button.textContent = 'Zatrzymaj skanowanie'; say('Skieruj aparat na kod kreskowy z tyłu okładki.');
+    let read;
+    try { read = await makeReader(); } catch (e) { stopScan(); say(e.message); return; }
     while (scanStream === stream) {
-      const hit = (await det.detect(v).catch(() => []))[0];
-      if (hit && scanStream === stream) { stopScan(); $('a-code').value = hit.rawValue; await findByCode(hit.rawValue); return; }
+      if (!video.isConnected) { stopScan(); return; }
+      const code = await read(video);
+      if (code && scanStream === stream) { stopScan(); await onCode(code); return; }
       await new Promise(r => setTimeout(r, 250));
     }
-  } catch (e) { stopScan(); addMsg('Nie mogę włączyć aparatu. Zezwól na dostęp albo wpisz cyfry kodu.'); }
+  } catch (e) { stopScan(); say('Nie mogę włączyć aparatu. Zezwól na dostęp albo wpisz cyfry kodu.'); }
 }
+const startScan = () => scanInto($('a-video'), $('a-scan'), addMsg, async code => { $('a-code').value = code; await findByCode(code); });
 async function findByCode(code) {
   code = String(code || '').replace(/\D/g, '');
   if (code.length < 8) { addMsg('Kod kreskowy ma co najmniej 8 cyfr.'); return; }
