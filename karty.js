@@ -376,8 +376,9 @@ async function showCard(table, id, noFetch) {
   const o = openCard, r = rowOf(o);
   if (!noFetch && r && stale(cardOf(r)) && navigator.onLine) {
     try { CARDS.map[r.id] = await fetchCard(r, table); await saveCards(); renderAll(); } catch (e) { toast(e.message); }
-    if (openCard === o) renderCard();
+    if (openCard === o) await renderCard();
   }
+  if (r && !noFetch && openCard === o) fillPreviews(table, id);
 }
 
 function initCards() {

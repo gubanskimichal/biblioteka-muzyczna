@@ -15,7 +15,7 @@ function trackOf(r, table, t) {
   const id = 't_' + r.id + '_' + slug(t.t) + (n > 0 ? '_' + (n + 1) : '');
   const saved = S.data.Utwory.find(u => u.id === id && String(u._deleted) !== '1') || {};
   return { ...saved, id, tytul: t.t, wykonawca: r.wykonawca, album: r.album, album_id: r.id, rok: yearOf(r), gatunek: genreOf(r),
-    czas: t.d ? mmss(t.d) : '', bpm: t.bpm || saved.bpm || '', _side: t.side, _disc: t.disc, _pos: t.pos, _dz: t.dz, _table: table };
+    czas: t.d ? mmss(t.d) : '', bpm: t.bpm || saved.bpm || '', _side: t.side, _disc: t.disc, _pos: t.pos, _dz: t.dz, _pv: t.pv, _alt: t.alt, _table: table };
 }
 function allTracks() {
   const out = [], ids = new Set();
@@ -33,11 +33,12 @@ function storeTrack(u, patch) {
 }
 const isFav = u => String(u.ulubiony) === '1';
 
+const playBtn = u => u && (u._dz || u._pv) ? `<button type="button" data-act="play" data-dzt="${esc(u._dz || '')}" data-pv="${esc(https(u._pv))}" aria-label="Odtwórz fragment">▶</button>` : '';
 function trackLi(u, i, pos) {
   const q = u.wykonawca + ' ' + u.tytul;
   return `<li data-tid="${esc(u.id)}"><span class="pos">${esc(pos ?? i + 1)}</span>
-    <span class="x">${esc(u.tytul)}<small>${pos === undefined || !openCard ? esc([u.wykonawca, u.album].filter(Boolean).join(' · ')) : ''}${u.czas ? ' ' + esc(u.czas) : ''}${u.bpm ? ' · ' + Math.round(u.bpm) + ' BPM' : ''}</small></span>
-    <span class="tb">${u._dz ? `<button type="button" data-act="play" data-dzt="${esc(u._dz)}" aria-label="Odtwórz fragment">▶</button>` : ''}
+    <span class="x">${esc(u.tytul)}<small>${pos === undefined || !openCard ? esc([u.wykonawca, u.album].filter(Boolean).join(' · ')) : ''}${u.czas ? ' ' + esc(u.czas) : ''}${u.bpm ? ' · ' + Math.round(u.bpm) + ' BPM' : ''}${u._alt ? ' · fragment z innego wydania: ' + esc(u._alt) : ''}</small></span>
+    <span class="tb">${playBtn(u)}
     <button type="button" data-act="fav" class="${isFav(u) ? 'fav' : ''}" aria-pressed="${isFav(u)}" aria-label="Ulubiony">${isFav(u) ? '♥' : '♡'}</button>
     <button type="button" data-act="to-pl" aria-label="Dodaj do playlisty">+</button>${tidalLink(q, u.tidal_url, 'T')}${ext(https(u.youtube) || 'https://www.youtube.com/results?search_query=' + enc(q), 'YT')}</span></li>`;
 }
@@ -48,14 +49,18 @@ let playing = null;
 function stopPreview() { player.pause(); document.querySelectorAll('[data-act=play]').forEach(b => b.textContent = '▶'); playing = null; }
 player.onended = stopPreview;
 async function playPreview(btn) {
-  const id = btn.dataset.dzt;
+  const id = btn.dataset.dzt || btn.dataset.pv;
   if (playing === id) { stopPreview(); return; }
   stopPreview(); playing = id; btn.textContent = '…';
   try {
-    const j = await dz('track/' + enc(id) + '?x=1');
+    let url = btn.dataset.pv;
+    if (!url) url = https((await dz('track/' + enc(id) + '?x=1')).preview);
+    if (!url) { /* Deezer nie ma fragmentu: próbujemy iTunes */
+      const u = findTrack((btn.closest('[data-tid]') || {}).dataset?.tid), p = u && await itPreview(u, u.tytul); url = p && p.pv;
+    }
     if (playing !== id) return;
-    if (!https(j.preview)) throw new Error('Brak fragmentu dla tego utworu');
-    player.src = j.preview; await player.play(); btn.textContent = '■';
+    if (!url) throw new Error('Brak fragmentu dla tego utworu – użyj YT lub TIDAL');
+    player.src = url; await player.play(); btn.textContent = '■';
   } catch (e) { toast(e.message); stopPreview(); }
 }
 
@@ -129,7 +134,7 @@ function renderPlaylisty() {
   d.innerHTML = `<h2>${esc(p.nazwa)}</h2><ul class="trk">${plTracks(p).map((id, i) => {
     const u = U[id];
     return `<li data-tid="${esc(id)}" data-i="${i}"><span class="pos">${i + 1}</span><span class="x">${u ? esc(u.tytul) + '<small>' + esc(u.wykonawca) + ' · ' + esc(u.album) + '</small>' : '(utwór niedostępny)'}</span>
-      <span class="tb">${u && u._dz ? `<button data-act="play" data-dzt="${esc(u._dz)}">▶</button>` : ''}${u ? tidalLink(u.wykonawca + ' ' + u.tytul, u.tidal_url, 'T') : ''}
+      <span class="tb">${playBtn(u)}${u ? tidalLink(u.wykonawca + ' ' + u.tytul, u.tidal_url, 'T') : ''}
       <button data-act="up" aria-label="W górę">↑</button><button data-act="down" aria-label="W dół">↓</button><button data-act="rm" aria-label="Usuń z playlisty">✕</button></span></li>`;
   }).join('') || '<li class="muted">Playlista jest pusta.</li>'}</ul>
   <div class="acts"><button data-act="pl-copy">Kopiuj listę</button><button data-act="pl-csv">Pobierz CSV</button><button data-act="pl-close">Zamknij</button></div>

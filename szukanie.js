@@ -159,6 +159,51 @@ function webLinks(q) {
     .map(([u, n]) => ext(u, n)).join('');
 }
 
+/* ---------- Fragmenty do odsłuchu dla brakujących utworów ---------- */
+/* Ten sam tytuł mimo literówek i pisowni („founda” = „found a”), ten sam wykonawca. */
+function sameSong(artist, title, gotArtist, gotTitle) {
+  const a = norm(title).replace(/ /g, ''), b = norm(gotTitle).replace(/ /g, '');
+  const titleOk = !!a && (a === b || (a.length > 5 && lev(a, b) <= (a.length > 11 ? 2 : 1)) || (similar(title, gotTitle) >= .75 && similar(gotTitle, title) >= .5));
+  return titleOk && similar(artist, gotArtist) >= .5;
+}
+/* „Z innego wydania” = fragment nie pochodzi z albumu o tym tytule, więc może to być inne wykonanie. */
+const otherAlbum = (r, album) => similar(r.album, album) < .6 || similar(album, r.album) < .4 ? String(album || 'inny album') : '';
+let itunesAt = 0;
+async function itPreview(r, title) {
+  const wait = itunesAt + 3100 - Date.now(); itunesAt = Date.now() + Math.max(wait, 0); /* iTunes pozwala na ok. 20 pytań na minutę */
+  if (wait > 0) await sleep(wait);
+  const artist = firstArtist(r), res = await fetch('https://itunes.apple.com/search?entity=song&limit=25&country=pl&term=' + enc(artist + ' ' + title));
+  if (!res.ok) throw new Error('iTunes nie odpowiada');
+  const ok = ((await res.json()).results || []).filter(x => https(x.previewUrl) && sameSong(artist, title, x.artistName, x.trackName));
+  const x = ok.find(y => !otherAlbum(r, y.collectionName)) || ok[0];
+  return x ? { pv: x.previewUrl, alt: otherAlbum(r, x.collectionName) } : null;
+}
+async function dzPreview(r, title) {
+  const artist = firstArtist(r), j = await dz('search/track?limit=25&q=' + enc(artist + ' ' + title));
+  const ok = (j.data || []).filter(x => x.preview && sameSong(artist, title, x.artist && x.artist.name, x.title));
+  const x = ok.find(y => !otherAlbum(r, y.album && y.album.title)) || ok[0];
+  return x ? { dz: x.id, alt: otherAlbum(r, x.album && x.album.title) } : null;
+}
+/* Po otwarciu karty: najpierw Deezer dla wszystkich braków, potem iTunes. „seek” = już sprawdzone. */
+const filling = new Set();
+async function fillPreviews(table, id) {
+  const r = live(table).find(x => x.id === id), c = r && cardOf(r);
+  if (!c || !navigator.onLine || filling.has(id)) return;
+  const missing = () => c.tracks.filter(t => !t.dz && !t.pv && !t.seek).slice(0, 60);
+  if (!missing().length) return;
+  filling.add(id);
+  const show = async () => { await saveCards(); if (openCard && openCard.id === id && !playing) renderCard(); };
+  try {
+    for (const t of missing()) { const p = await dzPreview(r, t.t).catch(() => null); if (p) Object.assign(t, p); }
+    await show();
+    for (const t of missing()) {
+      if (!openCard || openCard.id !== id) break; /* po zamknięciu karty nie pytamy dalej */
+      Object.assign(t, await itPreview(r, t.t), { seek: 1 }); await show();
+    }
+  } catch (e) { /* brak sieci lub limit: spróbujemy przy następnym otwarciu */ }
+  filling.delete(id);
+}
+
 /* ---------- Okno „Szukaj w innych źródłach” ---------- */
 let hits = new Map();
 const hitBtn = h => { hits.set(h.key + h.id, h); return `<button type="button" class="ed" data-hit="${esc(h.key + h.id)}">${h.img ? `<img src="${esc(h.img)}" alt="">` : ''}<span><b>${esc(h.title)}</b><br>${esc(h.artist)} · ${esc(h.info)}</span></button>`; };
@@ -254,7 +299,7 @@ async function enrichTracks(r, tracks) {
   for (const t of tracks.slice(0, 60)) {
     const j = await dz('search/track?limit=10&q=' + enc(artist + ' ' + t.t));
     const hit = (j.data || []).find(x => similar(t.t, x.title) === 1 && similar(x.title, t.t) >= .5 && similar(artist, x.artist && x.artist.name) >= .5);
-    if (hit) { t.dz = hit.id; if (!t.d) t.d = hit.duration; }
+    if (hit) { t.dz = hit.id; t.alt = otherAlbum(r, hit.album && hit.album.title); if (!t.d) t.d = hit.duration; }
   }
   return tracks;
 }
