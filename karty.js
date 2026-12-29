@@ -140,7 +140,7 @@ async function fetchCard(r, table, quick) {
   if (reuse) { c.dz = prev.dz; c.dzSure = prev.dzSure; dzTracks = prev.tracks; }
   else try {
     let id = r.deezer_id;
-    if (!id) { const b = (await dzSearch(r))[0]; if (b && b.artOk && b.ts >= 2) { id = b.a.id; c.dzSure = b.ts === 3 && b.a.nb_tracks > 2 && !/demo|single|karaoke|tribute/i.test(b.a.title); } } else c.dzSure = true;
+    if (!id) { const b = (await dzSearch(r)).find(x => !(/remix|karaoke|tribute|\bdemo\b/i.test(x.a.title) && !/remix|demo/i.test(r.album))); if (b && b.artOk && b.ts >= 2) { id = b.a.id; c.dzSure = b.ts === 3 && b.a.nb_tracks > 2 && !/demo|single|karaoke|tribute/i.test(b.a.title); } } else c.dzSure = true;
     if (id) {
       const a = await dz('album/' + enc(id) + '?x=1'), t = await dz('album/' + enc(id) + '/tracks?limit=200');
       c.dz = { id: a.id, title: a.title, artist: a.artist && a.artist.name, date: a.release_date, label: a.label, link: https(a.link), small: https(a.cover_medium), big: https(a.cover_big) };
@@ -149,7 +149,7 @@ async function fetchCard(r, table, quick) {
   } catch (e) { c.notes.push(e.message); }
   /* Lista wpisana przez Ciebie (albo wybrana z innego źródła) ma pierwszeństwo. */
   const own = parseTracks(r['lista utworów']);
-  if (quick) { c.tracks = own.length ? own : dzTracks; c.partial = true; if (c.notes.length) c.retry = true; return c; }
+  if (quick) { c.tracks = own.length ? own : dzTracks; keepPreviews(r.id, c.tracks); c.partial = true; if (c.notes.length) c.retry = true; return c; }
   /* MusicBrainz: wydanie ze stronami */
   try {
     let got = null;
@@ -178,12 +178,23 @@ async function fetchCard(r, table, quick) {
     try { await enrichTracks(r, own.filter(t => !t.dz)); } catch (e) { c.notes.push(e.message); }
     c.tracks = own;
   }
+  keepPreviews(r.id, c.tracks);
   if (!c.mb && !c.dz && !own.length) c.none = true;
   if (c.notes.length) c.retry = true;
   return c;
 }
 
+/* Nowo pobrana karta nie może gubić znalezionych wcześniej fragmentów do odsłuchu. */
+function keepPreviews(id, tracks) {
+  const old = new Map((((CARDS.map[id] || {}).tracks) || []).filter(t => t.dz || t.pv).map(t => [norm(t.t), t]));
+  tracks.forEach(t => { const o = old.get(norm(t.t)); if (o && !t.dz && !t.pv) Object.assign(t, { dz: o.dz, pv: o.pv, alt: o.alt }); });
+}
 const CARDS = { map: {}, busy: false, err: '' };
+/* Pobieranie trwa długo. Jeśli w tym czasie płyta się zmieniła (np. wybrałeś inne wydanie), stary wynik odrzucamy. */
+async function loadCard(r, table, quick) {
+  const c = await fetchCard(r, table, quick), now = live(table).find(x => x.id === r.id);
+  if (now && cardKey(now) === c.key) CARDS.map[r.id] = c;
+}
 const cardOf = r => { const c = CARDS.map[r.id]; return c && c.key === cardKey(r) ? c : null; };
 const saveCards = () => kvSet('cards2', CARDS.map);
 const stale = c => !c || c.partial || (c.retry && Date.now() - c.at > 3e5) || (c.none && Date.now() - c.at > 7 * 864e5);
@@ -208,7 +219,7 @@ async function fillCards() {
       const r = allKol().find(x => !quickTried.has(x.id) && !cardOf(x));
       if (!r) break;
       quickTried.add(r.id);
-      CARDS.map[r.id] = await fetchCard(r, r._t, true);
+      await loadCard(r, r._t, true);
       await saveCards(); renderAll();
     }
     /* 2. przebieg: szczegóły wydań */
@@ -216,7 +227,7 @@ async function fillCards() {
       const r = allKol().find(x => !tried.has(x.id) && stale(cardOf(x)));
       if (!r) break;
       tried.add(r.id);
-      CARDS.map[r.id] = await fetchCard(r, r._t);
+      await loadCard(r, r._t);
       await saveCards(); renderAll();
     }
   } catch (e) { CARDS.err = e.message; }
@@ -319,7 +330,8 @@ function tracksHtml(r, c) {
     groups[groups.length - 1].list.push({ t, i });
   });
   const discs = uniq(c.tracks.map(t => t.disc)), sides = c.tracks.some(t => t.side);
-  let out = `<h3>Utwory · całość ${total(c.tracks)}</h3>`;
+  const heard = c.tracks.filter(t => t.dz || t.pv).length;
+  let out = `<h3>Utwory · całość ${total(c.tracks)}</h3><p class="muted">Fragmenty do odsłuchu (▶): ${heard} z ${c.tracks.length}${filling.has(openCard.id) ? ' · szukam kolejnych…' : ''}${c.dzErr ? ' · Deezer nie odpowiada w tej przeglądarce' : ''}${c.partial ? ' · dociągam szczegóły wydania…' : ''}</p>`;
   if (!sides && kolOf(openCard.table).prefix === 'w') out += '<p class="muted">Źródło nie podaje podziału na strony A i B dla tego wydania. Spróbuj „Szukaj dalej”.</p>';
   let lastDisc = null;
   for (const g of groups) {
@@ -367,18 +379,28 @@ async function renderCard() {
     ${tracksHtml(r, c)}`;
 }
 
-/* noFetch: od razu przechodzimy do szukania, bez czekania na pobieranie karty. */
+/* noFetch: od razu przechodzimy do szukania, bez czekania na pobieranie karty.
+   Najpierw pokazujemy to, co już mamy (Twoja lista, Deezer), potem dociągamy szczegóły wydania. */
 async function showCard(table, id, noFetch) {
   openCard = { table, id };
   $('card-body').innerHTML = '';
+  const o = openCard, r = rowOf(o);
+  if (r && !cardOf(r)) {
+    const own = parseTracks(r['lista utworów']);
+    if (own.length) CARDS.map[id] = { key: cardKey(r), at: Date.now(), images: [], tracks: own, notes: [], partial: true };
+  }
   await renderCard(); if (!$('card').open) $('card').showModal();
   $('card').scrollTop = 0;
-  const o = openCard, r = rowOf(o);
-  if (!noFetch && r && stale(cardOf(r)) && navigator.onLine) {
-    try { CARDS.map[r.id] = await fetchCard(r, table); await saveCards(); renderAll(); } catch (e) { toast(e.message); }
+  if (noFetch || !r) return;
+  if (stale(cardOf(r)) && navigator.onLine) {
+    try {
+      if (!cardOf(r)) { await loadCard(r, table, true); if (openCard === o) await renderCard(); }
+      if (openCard === o) fillPreviews(table, id);
+      await loadCard(r, table); await saveCards(); renderAll();
+    } catch (e) { toast(e.message); }
     if (openCard === o) await renderCard();
   }
-  if (r && !noFetch && openCard === o) fillPreviews(table, id);
+  if (openCard === o) fillPreviews(table, id);
 }
 
 function initCards() {

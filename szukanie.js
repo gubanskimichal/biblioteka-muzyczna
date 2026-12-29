@@ -187,21 +187,31 @@ async function dzPreview(r, title) {
 /* Po otwarciu karty: najpierw Deezer dla wszystkich braków, potem iTunes. „seek” = już sprawdzone. */
 const filling = new Set();
 async function fillPreviews(table, id) {
-  const r = live(table).find(x => x.id === id), c = r && cardOf(r);
-  if (!c || !navigator.onLine || filling.has(id)) return;
-  const missing = () => c.tracks.filter(t => !t.dz && !t.pv && !t.seek).slice(0, 60);
-  if (!missing().length) return;
+  const row = () => live(table).find(x => x.id === id);
+  /* Karta może się w trakcie zmienić (dociągane szczegóły), więc za każdym razem bierzemy aktualną. */
+  const card = () => { const r = row(); return r && cardOf(r); };
+  const todo = () => ((card() || {}).tracks || []).filter(t => !t.dz && !t.pv && !t.seek).slice(0, 60);
+  const put = (title, data) => ((card() || {}).tracks || []).filter(t => norm(t.t) === norm(title)).forEach(t => Object.assign(t, data));
+  if (!row() || !navigator.onLine || filling.has(id) || !todo().length) return;
   filling.add(id);
-  const show = async () => { await saveCards(); if (openCard && openCard.id === id && !playing) renderCard(); };
+  const show = async () => { await saveCards(); if (openCard && openCard.id === id && !playing) await renderCard(); };
   try {
-    for (const t of missing()) { const p = await dzPreview(r, t.t).catch(() => null); if (p) Object.assign(t, p); }
     await show();
-    for (const t of missing()) {
-      if (!openCard || openCard.id !== id) break; /* po zamknięciu karty nie pytamy dalej */
-      Object.assign(t, await itPreview(r, t.t), { seek: 1 }); await show();
+    const asked = new Set(); let fails = 0;
+    for (;;) {
+      const t = todo().find(x => !asked.has(norm(x.t)));
+      if (!t || fails >= 2) break;
+      asked.add(norm(t.t));
+      try { const p = await dzPreview(row(), t.t); if (p) { put(t.t, p); await show(); } }
+      catch (e) { if (++fails >= 2 && card()) card().dzErr = true; }
+    }
+    while (todo().length && openCard && openCard.id === id) { /* po zamknięciu karty nie pytamy dalej */
+      const t = todo()[0];
+      put(t.t, { ...await itPreview(row(), t.t), seek: 1 }); await show();
     }
   } catch (e) { /* brak sieci lub limit: spróbujemy przy następnym otwarciu */ }
   filling.delete(id);
+  await show();
 }
 
 /* ---------- Okno „Szukaj w innych źródłach” ---------- */
