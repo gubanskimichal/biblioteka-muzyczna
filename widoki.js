@@ -94,7 +94,7 @@ function renderPlyty() {
     const cov = coverOf(r);
     return `<li class="it pl" tabindex="0" data-id="${esc(r.id)}" data-t="${esc(r._t)}">${cov ? `<img class="mini" src="${esc(cov)}" alt="" loading="lazy">` : '<div class="mini nocov">♪</div>'}
       <div class="x"><div class="t">${esc(r.album || '(bez tytułu)')}</div><div class="m">${esc(r.wykonawca)}${yearOf(r) ? ' (' + esc(yearOf(r)) + ')' : ''}</div>
-      <div class="tags"><span class="tag b">${kolOf(r._t).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>${r['pożyczona komu'] ? '<span class="tag">pożyczona: ' + esc(r['pożyczona komu']) + '</span>' : ''}${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}</div></div></li>`;
+      <div class="tags"><span class="tag b">${kolOf(r._t).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>${r['tatowa kolekcja'] ? '<span class="tag">Tatowa kolekcja</span>' : ''}${r['mono/stereo'] ? '<span class="tag">' + esc(r['mono/stereo']) + '</span>' : ''}${r['pożyczona komu'] ? '<span class="tag">pożyczona: ' + esc(r['pożyczona komu']) + '</span>' : ''}${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}</div></div></li>`;
   }).join('');
 }
 
@@ -324,7 +324,8 @@ function randomRecord() {
 }
 
 function renderValue() {
-  const sum = allKol().reduce((s, r) => s + (num(r['cena zakupu (zł)']) || 0), 0), no = allKol().filter(r => num(r['cena zakupu (zł)']) == null).length;
+  const own = allKol().filter(r => !r['tatowa kolekcja']);
+  const sum = own.reduce((s, r) => s + (num(r['cena zakupu (zł)']) || 0), 0), no = own.filter(r => num(r['cena zakupu (zł)']) == null).length;
   $('s-value').textContent = `Suma cen zakupu: ${sum.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł.` + (no ? ` Płyt bez wpisanej ceny: ${no}.` : '');
 }
 function renderAll() {
@@ -335,7 +336,7 @@ function renderAll() {
   if (v === 'ulubione') renderUlubione();
   if (v === 'playlisty') renderPlaylisty();
   if (v === 'kupic') renderKupic();
-  if (v === 'ustawienia') { renderValue(); renderShops(); renderPlays(); }
+  if (v === 'ustawienia') { renderValue(); renderShops(); renderPlays(); renderMedia(); }
 }
 
 function initViews() {

@@ -289,6 +289,69 @@ async function changeEdition(over) {
 }
 const readQuery = () => ({ wykonawca: $('ch-a').value.trim(), album: $('ch-q').value.trim(), katalog: $('ch-c').value.trim(), kod: $('ch-b').value.replace(/\D/g, '') });
 const fmtTracks = list => list.map(t => [t.pos, t.title, t.dur].filter(Boolean).join(' ')).join('\n');
+/* ---------- Dane nośnika: liczba płyt, obroty, mono/stereo ---------- */
+/* Bierzemy tylko to, co źródło podaje wprost. „LP” bez podanych obrotów to płyta długogrająca, czyli 33. */
+function mediaFromDiscogs(d) {
+  const f = (d.formats || []).filter(x => /vinyl|shellac|lathe|^cdr?$|sacd/i.test(x.name || ''));
+  const words = f.flatMap(x => [...(x.descriptions || []), x.text || '']).join(' | ');
+  const rpm = ['33', '45', '78'].filter(v => new RegExp('(^|\\D)' + v + '( ⅓)? ?RPM', 'i').test(words));
+  const mono = /\bmono\b/i.test(words), stereo = /\bstereo\b/i.test(words);
+  return { 'liczba płyt': String(f.reduce((n, x) => n + (parseInt(x.qty, 10) || 0), 0) || ''),
+    'obroty (33/45/78)': rpm.length === 1 ? rpm[0] : !rpm.length && /(^|\| )LP( \||$)/.test(words) ? '33' : '',
+    'mono/stereo': mono !== stereo ? (mono ? 'mono' : 'stereo') : '' };
+}
+/* Adres okładki z Discogs zawiera zakodowany numer wydania (R-123…). */
+function dgRelease(url) {
+  const m = String(url || '').match(/^https:\/\/i\.discogs\.com\/.*?\/w:\d+\/(.+)\.\w+$/); if (!m) return '';
+  try { return (atob(m[1].replace(/\//g, '').replace(/-/g, '+').replace(/_/g, '/')).match(/R-(\d+)/) || [])[1] || ''; } catch (e) { return ''; }
+}
+const mediaKeys = table => ['liczba płyt', ...(table === 'Moje winyle' ? ['obroty (33/45/78)'] : []), 'mono/stereo'];
+const squashCat = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/* Dopisuje do aktualnego wiersza same puste pola. */
+function putMedia(table, id, got) {
+  const r = live(table).find(x => x.id === id); if (!r) return 0;
+  const add = mediaKeys(table).filter(k => !r[k] && got[k]);
+  if (add.length) saveRow(table, { ...r, ...Object.fromEntries(add.map(k => [k, got[k]])) });
+  return add.length;
+}
+let mediaBusy = false;
+async function fillMedia(manual) {
+  if (mediaBusy) return; mediaBusy = true;
+  let added = 0, err = '';
+  try {
+    const key = await kvGet('dgKey'), done = (await kvGet('mediaDone')) || {};
+    for (const K of KOL) for (const row of live(K.table)) {
+      /* Bez nowych kolumn w arkuszu (starszy skrypt) wpisy by przepadły. */
+      if (row['mono/stereo'] === undefined || mediaKeys(K.table).every(k => row[k])) continue;
+      const rid = dgRelease(row.okladka_url), src = rid && key ? 'dg' + rid : row.mb_id ? 'mb' + row.mb_id : '';
+      if (!src || (!manual && done[row.id] === src)) continue;
+      try {
+        if (rid && key) {
+          const d = await discogs('releases/' + rid), cat = squashCat(row['numer katalogowy']);
+          /* Inny numer katalogowy niż Twój = okładka z innego wydania, więc nie przepisujemy z niego danych. */
+          if (!cat || (d.labels || []).some(l => squashCat(l.catno) === cat)) added += putMedia(K.table, row.id, mediaFromDiscogs(d));
+          await new Promise(z => setTimeout(z, 1200));
+        } else {
+          const d = await mbDetail(row.mb_id);
+          added += putMedia(K.table, row.id, { 'liczba płyt': String((d && d.mb && d.mb.discs) || '') });
+        }
+        done[row.id] = src; await kvSet('mediaDone', done);
+      } catch (e) { err = e.message; }
+    }
+  } finally {
+    mediaBusy = false;
+    if (manual) $('md-msg').textContent = 'Uzupełnione pola: ' + added + (err ? '. Błąd: ' + err : '.');
+    else if (added) toast('Uzupełniono dane nośnika: ' + added);
+    if (view() === 'ustawienia') renderMedia();
+  }
+}
+function renderMedia() {
+  const names = { 'liczba płyt': 'liczba płyt', 'obroty (33/45/78)': 'obroty', 'mono/stereo': 'mono/stereo' };
+  const L = KOL.flatMap(k => live(k.table).map(r => ({ r, miss: mediaKeys(k.table).filter(x => !r[x]) }))).filter(x => x.miss.length);
+  $('md-out').innerHTML = L.length ? '<p class="muted">Do uzupełnienia ręcznie (etykieta płyty, „Edytuj”):</p><table class="kv">' + L.map(x => `<tr><td>${esc(x.r.id)}</td><td>${esc(x.r.wykonawca + ' – ' + x.r.album)}: ${x.miss.map(m => names[m]).join(', ')}</td></tr>`).join('') + '</table>'
+    : '<p class="muted">Wszystkie płyty mają komplet.</p>';
+}
+
 /* Zastosowanie wyniku: uzupełniamy tylko puste pola; listę utworów i okładkę bierzemy z wybranego wydania. */
 async function applyHit(h) {
   const o = openCard, r = { ...rowOf(o) }, fill = (k, v) => { if (!r[k] && v) r[k] = String(v); };
@@ -303,6 +366,7 @@ async function applyHit(h) {
   }
   if (h.key === 'dg') {
     const d = await discogs('releases/' + enc(h.id)), lab = (d.labels || [])[0] || {};
+    Object.entries(mediaFromDiscogs(d)).forEach(([k, v]) => { if (mediaKeys(o.table).includes(k)) fill(k, v); });
     const list = (d.tracklist || []).filter(t => t.type_ !== 'heading').map(t => ({ pos: t.position, title: t.title, dur: t.duration }));
     if (list.length) r['lista utworów'] = fmtTracks(list);
     const img = (d.images || []).find(i => i.type === 'primary') || (d.images || [])[0];
@@ -398,4 +462,5 @@ function initSearch() {
   });
   $('s-dg-save').onclick = async () => { await kvSet('dgKey', $('s-dg').value.trim()); toast('Zapisano klucz w tym urządzeniu'); };
   kvGet('dgKey').then(k => $('s-dg').value = k || '');
+  $('md-go').onclick = () => { $('md-msg').textContent = 'Sprawdzam…'; fillMedia(true); };
 }

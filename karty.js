@@ -364,7 +364,7 @@ async function renderCard() {
   const open = [...$('card-body').querySelectorAll('details[open]')].map(d => d.dataset.k);
   const det = (k, title, body) => `<details data-k="${k}" ${open.includes(k) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   const rows = list => '<table class="kv">' + list.filter(x => x[1]).map(([n, v]) => `<tr><td>${esc(n)}</td><td>${esc(v)}</td></tr>`).join('') + '</table>';
-  const mine = fieldsKol(o.table).filter(([k]) => !['wykonawca', 'album', 'okladka_url', 'lista utworów', ...BUY_FIELDS].includes(k)).map(([k, n]) => [n.replace(' (puste = w domu)', ''), r[k] || '—']);
+  const mine = fieldsKol(o.table).filter(([k]) => !['wykonawca', 'album', 'okladka_url', 'lista utworów', ...BUY_FIELDS].includes(k)).map(([k, n]) => [n.replace(' (puste = w domu)', ''), k === 'tatowa kolekcja' ? (r[k] ? 'tak' : 'nie') : r[k] || '—']);
   const info = m ? [['Tytuł w bazie', m.title], ['Artyści', m.artists], ['Pierwsze wydanie albumu', m.first], ['Data tego wydania', m.date], ['Kraj', m.country],
       ['Wytwórnia', m.label], ['Numer katalogowy', m.catno], ['Kod kreskowy', m.barcode], ['Nośnik', m.format + (m.discs > 1 ? ' × ' + m.discs : '')], ['Gatunek', m.genres.join(', ')]]
     : c && c.dz ? [['Tytuł w serwisie', c.dz.title], ['Artysta', c.dz.artist], ['Data w serwisie', c.dz.date], ['Wytwórnia', c.dz.label]] : [];
@@ -375,7 +375,7 @@ async function renderCard() {
   $('card-body').innerHTML = `<div class="card-top">
     <div class="card-cov">${img ? `<img src="${esc(img)}" alt="Okładka">` : '<div class="nocov">♪</div>'}</div>
     <div class="card-info"><h2>${esc(r.wykonawca)} – <i>${esc(r.album)}</i></h2>
-      <div class="tags"><span class="tag b">${kolOf(o.table).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}${yearOf(r) ? `<span class="tag">${esc(yearOf(r))}</span>` : ''}</div>
+      <div class="tags"><span class="tag b">${kolOf(o.table).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>${r['tatowa kolekcja'] ? '<span class="tag">Tatowa kolekcja</span>' : ''}${r['mono/stereo'] ? '<span class="tag">' + esc(r['mono/stereo']) + '</span>' : ''}${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}${yearOf(r) ? `<span class="tag">${esc(yearOf(r))}</span>` : ''}</div>
       ${!c ? '<p class="muted">Pobieram dane… (potrzebny internet)</p>' : c.none ? '<p class="warn">Nie znalazłem tej płyty. Użyj „Szukaj dalej” albo w „Edytuj” wpisz utwory lub spisz je ze zdjęcia.</p>' : ''}
       ${warn ? '<p class="warn">Dopasowanie niepewne – sprawdź okładkę i utwory.</p>' : ''}
       ${c && c.notes.length ? `<p class="warn">Część danych nie doszła: ${esc(c.notes.join(', '))}. Spróbuję ponownie.</p>` : ''}
@@ -386,7 +386,7 @@ async function renderCard() {
     ${det('mine', 'Mój egzemplarz', rows(mine) + '<div class="acts"><button type="button" data-editmine="1">Uzupełnij</button></div>' + gradeHelp())}
     <div class="acts"><label>Data odsłuchu <input type="date" id="play-date" value="${new Date().toLocaleDateString('sv-SE')}" max="${new Date().toLocaleDateString('sv-SE')}"></label><button type="button" data-play="1">Zapisz odsłuch</button><span class="muted">${plays.length ? 'Odsłuchów: ' + plays.length + ', ostatni ' + esc(plays[plays.length - 1]) : 'Brak zapisanych odsłuchów'}${r['pożyczona komu'] ? ' · pożyczona: ' + esc(r['pożyczona komu']) : ''}</span></div>
     ${plays.length ? det('plays', 'Historia odsłuchów', '<table class="kv">' + [...plays].sort().reverse().map(d => `<tr><td>${esc(d)}</td><td>${rmPlayBtn(openCard.table, r.id, d)}</td></tr>`).join('') + '</table>') : ''}
-    ${det('buy', '+ Informacje o zakupie', rows(BUY_FIELDS.map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}
+    ${det('buy', '+ Informacje o zakupie', (r['tatowa kolekcja'] ? '<p class="muted">Tatowa kolekcja – bez ceny i daty zakupu.</p>' : '') + rows(BUY_FIELDS.filter(k => !r['tatowa kolekcja'] || k === 'miejsce zakupu').map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}
     ${det('shop', 'Szukaj w sklepach', `<div class="acts">${shopLinks(r, o.table)}</div>`)}
     <h3>Zdjęcia</h3><div class="gal">${gal || '<p class="muted">Brak zdjęć w bazie. Możesz dodać własne.</p>'}</div>
     <div class="acts"><label class="btn">Z aparatu<input type="file" accept="image/*" capture="environment" data-ph hidden></label><label class="btn">Z galerii<input type="file" accept="image/*" multiple data-ph hidden></label></div>

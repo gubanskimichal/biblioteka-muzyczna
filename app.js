@@ -1,5 +1,5 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '2.9.0';
+const VERSION = '3.0.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
@@ -9,6 +9,7 @@ const GRADES = ['M','NM','EX','VG+','VG','G+','G','P'];
 const fieldsKol = t => [['wykonawca','Wykonawca'],['album','Album'],['gatunek','Gatunek'],['rok wydania egzemplarza','Rok wydania egzemplarza'],
   ['wytwórnia','Wytwórnia'],['numer katalogowy','Numer katalogowy'],['kraj wydania','Kraj wydania'],['liczba płyt','Liczba płyt'],
   ...(t === 'Moje winyle' ? [['obroty (33/45/78)','Obroty (33/45/78)']] : []),
+  ['mono/stereo','Mono / stereo'],['tatowa kolekcja','Tatowa kolekcja'],
   ['stan płyty','Stan płyty'],['stan okładki','Stan okładki'],['data zakupu','Data zakupu'],['cena zakupu (zł)','Cena zakupu (zł)'],['miejsce zakupu','Miejsce zakupu'],['pożyczona komu','Pożyczona komu (puste = w domu)'],['uwagi','Uwagi','wide'],['lista utworów','Lista utworów (jeden w wierszu, np. „A1 Tytuł 3:20”)','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
 const BUY_FIELDS = ['data zakupu', 'cena zakupu (zł)', 'miejsce zakupu'];
 const F_UTW = [['tytul','Tytuł'],['wykonawca','Wykonawca'],['album','Album'],['rok','Rok'],['gatunek','Gatunek'],['bpm','BPM (tempo)'],['czas','Czas (mm:ss)'],['tidal_url','Link TIDAL (https)'],['youtube','YouTube (puste = wyszukiwanie)'],['uwagi','Uwagi','wide']];
@@ -94,7 +95,10 @@ function openEdit(table, row) {
   row = row ? { ...row } : K ? { id: nextId(table) } : { id: newId(table[0].toLowerCase()), utwory: '' };
   dlgCtx = { table, row, fields };
   $('dlg-title').textContent = (isNew ? 'Nowy: ' : 'Edycja: ') + (K ? K.one + ' (nr ' + row.id + ')' : table === 'Utwory' ? 'utwór' : table === 'Albumy' ? 'płyta do kupienia' : 'playlista');
-  $('dlg-body').innerHTML = fields.map(([k, n, w]) => `<label class="${w || ''}">${esc(n)}${k === 'uwagi' || k === 'opis' || k === 'lista utworów'
+  $('dlg-body').innerHTML = fields.map(([k, n, w]) => k === 'tatowa kolekcja'
+    ? `<label class="wide check"><input type="checkbox" id="e-${k}" ${row[k] ? 'checked' : ''}> ${esc(n)} (bez ceny i daty zakupu)</label>`
+    : k === 'mono/stereo' ? `<label>${esc(n)}<select id="e-${k}">${uniq(['mono', 'stereo', row[k] || '']).concat('').sort().map(v => `<option value="${esc(v)}" ${v === (row[k] || '') ? 'selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label>`
+    : `<label class="${w || ''}">${esc(n)}${k === 'uwagi' || k === 'opis' || k === 'lista utworów'
     ? `<textarea id="e-${k}">${esc(row[k] ?? '')}</textarea>`
     : `<input id="e-${k}" value="${esc(row[k] ?? '')}" list="${k === 'wykonawca' ? 'dl-wyk' : k === 'gatunek' ? 'dl-gat' : k.startsWith('stan ') ? 'dl-stan' : ''}">`}</label>`).join('') +
     `<datalist id="dl-stan">${GRADES.map(v => `<option value="${v}">`).join('')}</datalist><datalist id="dl-wyk">${uniq(allKol().map(a => a.wykonawca)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>
@@ -108,7 +112,7 @@ function initCore() {
     e.preventDefault();
     const { table, row, fields } = dlgCtx;
     const before = { ...row };
-    fields.forEach(([k]) => { row[k] = $('e-' + k).value.trim(); });
+    fields.forEach(([k]) => { const el = $('e-' + k); row[k] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value.trim(); });
     if (table === 'Utwory' && !row.tytul) { toast('Podaj tytuł'); return; }
     if ((kolOf(table) || table === 'Albumy') && !row.album) { toast('Podaj nazwę albumu'); return; }
     if (table === 'Playlisty' && !row.nazwa) { toast('Podaj nazwę playlisty'); return; }
@@ -188,6 +192,7 @@ async function sync(manual) {
     $('s-msg').textContent = '';
     if (before !== JSON.stringify(S.data)) { renderAll(); fillCards(); }
     await syncPhotos();
+    fillMedia(); // w tle: nie wstrzymuje synchronizacji
     if (manual) toast('Zsynchronizowano');
   } catch (e) {
     $('s-msg').textContent = 'Synchronizacja nieudana: ' + e.message;

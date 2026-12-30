@@ -59,6 +59,9 @@ li.pl{display:flex;gap:10px;cursor:pointer}li.pl .x{flex:1}
 .card-info{flex:1 1 300px}.card-info h2{margin:0 0 6px}
 table.kv,table.trk{width:100%;border-collapse:collapse;font-size:14px}
 table.kv td,table.trk td,table.trk th{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+[hidden]{display:none!important}
+label.check{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink)}
+label.check input{width:22px;height:22px;margin:0}
 table.kv td:first-child{color:var(--mut);width:32%}
 table.kv .acts{margin:0;border-bottom:1px solid var(--line)}
 table.trk{margin-top:12px}table.trk td:nth-child(n+3){text-align:right;white-space:nowrap}

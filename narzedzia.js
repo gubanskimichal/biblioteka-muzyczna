@@ -50,6 +50,10 @@ function enhanceEdit(row) {
     data.type = 'date';
     data.addEventListener('click', () => { try { data.showPicker(); } catch (e) {} });
   }
+  /* Tatowa kolekcja: chowamy cenę i datę zakupu (wpisane wcześniej wartości zostają w arkuszu). */
+  const tata = $('e-tatowa kolekcja');
+  const hideBuy = () => ['data zakupu', 'cena zakupu (zł)'].forEach(k => { $('e-' + k).closest('label').hidden = tata.checked; });
+  tata.addEventListener('change', hideBuy); hideBuy();
   const block = after => { const d = document.createElement('div'); d.className = 'wide'; after.closest('label').after(d); return d; };
   const box = block(stan);
   const draw = () => {
