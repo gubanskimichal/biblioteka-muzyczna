@@ -335,7 +335,7 @@ function renderAll() {
   if (v === 'ulubione') renderUlubione();
   if (v === 'playlisty') renderPlaylisty();
   if (v === 'kupic') renderKupic();
-  if (v === 'ustawienia') { renderValue(); renderShops(); }
+  if (v === 'ustawienia') { renderValue(); renderShops(); renderPlays(); }
 }
 
 function initViews() {

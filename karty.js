@@ -342,6 +342,20 @@ function tracksHtml(r, c) {
   return out;
 }
 
+/* Historia odsłuchów: daty w polu „odsłuchy”, rozdzielone średnikami. */
+const playList = r => String(r['odsłuchy'] || '').split(';').filter(Boolean);
+const rmPlayBtn = (table, id, day) => `<button type="button" data-rmplay="${esc(day)}" data-t="${esc(table)}" data-id="${esc(id)}">Usuń</button>`;
+/* Pierwsze stuknięcie pyta, drugie usuwa jeden wpis (także gdy ta data jest dwa razy). */
+function removePlay(b) {
+  if (b.textContent !== 'Na pewno?') { b.textContent = 'Na pewno?'; return false; }
+  const { t, id, rmplay } = b.dataset, r = live(t).find(x => x.id === id); if (!r) return false;
+  const list = playList(r), i = list.indexOf(rmplay); if (i < 0) return false;
+  list.splice(i, 1);
+  saveRow(t, { ...r, 'odsłuchy': list.join(';') });
+  toast('Usunięto odsłuch: ' + rmplay);
+  return true;
+}
+
 async function renderCard() {
   const o = openCard, r = rowOf(o); if (!r || o.search) return; /* nie nadpisuj okna szukania */
   const c = cardOf(r), m = c && c.mb, img = coverOf(r, true);
@@ -371,6 +385,7 @@ async function renderCard() {
     ${m && m.credits.length ? det('who', 'Kto grał i tworzył', rows(m.credits) + '<p class="muted">Role po angielsku, tak jak w bazie.</p>') : ''}
     ${det('mine', 'Mój egzemplarz', rows(mine) + '<div class="acts"><button type="button" data-editmine="1">Uzupełnij</button></div>' + gradeHelp())}
     <div class="acts"><label>Data odsłuchu <input type="date" id="play-date" value="${new Date().toLocaleDateString('sv-SE')}" max="${new Date().toLocaleDateString('sv-SE')}"></label><button type="button" data-play="1">Zapisz odsłuch</button><span class="muted">${plays.length ? 'Odsłuchów: ' + plays.length + ', ostatni ' + esc(plays[plays.length - 1]) : 'Brak zapisanych odsłuchów'}${r['pożyczona komu'] ? ' · pożyczona: ' + esc(r['pożyczona komu']) : ''}</span></div>
+    ${plays.length ? det('plays', 'Historia odsłuchów', '<table class="kv">' + [...plays].sort().reverse().map(d => `<tr><td>${esc(d)}</td><td>${rmPlayBtn(openCard.table, r.id, d)}</td></tr>`).join('') + '</table>') : ''}
     ${det('buy', '+ Informacje o zakupie', rows(BUY_FIELDS.map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}
     ${det('shop', 'Szukaj w sklepach', `<div class="acts">${shopLinks(r, o.table)}</div>`)}
     <h3>Zdjęcia</h3><div class="gal">${gal || '<p class="muted">Brak zdjęć w bazie. Możesz dodać własne.</p>'}</div>
@@ -403,13 +418,23 @@ async function showCard(table, id, noFetch) {
   if (openCard === o) fillPreviews(table, id);
 }
 
+/* Wszystkie odsłuchy ze wszystkich płyt, od najnowszych (zakładka „Więcej”). */
+function renderPlays() {
+  const all = KOL.flatMap(k => live(k.table).flatMap(r => playList(r).map(day => ({ day, r, table: k.table }))))
+    .sort((a, b) => b.day.localeCompare(a.day));
+  $('s-plays').innerHTML = all.length ? '<table class="kv">' + all.map(p => `<tr><td>${esc(p.day)}</td><td>${esc(p.r.wykonawca + ' – ' + p.r.album)}</td><td>${rmPlayBtn(p.table, p.r.id, p.day)}</td></tr>`).join('') + '</table>'
+    : '<p class="muted">Brak zapisanych odsłuchów.</p>';
+}
+
 function initCards() {
+  $('s-plays').addEventListener('click', e => { const b = e.target.closest('button'); if (b && removePlay(b)) renderAll(); });
   $('card-body').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.dataset.act) return;
     const o = openCard;
     if (b.dataset.back) { o.search = false; stopScan(); renderCard(); }
     if (b.dataset.editmine) $('card-edit').click();
     if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
+    if (b.dataset.rmplay && removePlay(b)) { renderCard(); renderAll(); }
     if (b.dataset.play) {
       const r = rowOf(o), today = new Date().toLocaleDateString('sv-SE'), day = $('play-date').value;
       if (!day || day > today) { toast('Wybierz datę – dzisiejszą lub wcześniejszą'); return; }
