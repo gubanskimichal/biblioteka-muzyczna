@@ -464,3 +464,119 @@ function initSearch() {
   kvGet('dgKey').then(k => $('s-dg').value = k || '');
   $('md-go').onclick = () => { $('md-msg').textContent = 'Sprawdzam…'; fillMedia(true); };
 }
+
+/* ---------- Zakładka „Szukaj”: winyle zespołu, albumu albo z listą utworów ---------- */
+let disc = { run: 0, found: new Map(), mode: 'art', titles: [], offset: 0, total: 0 };
+const discKind = g => (g.sec || []).includes('Compilation') ? 'Składanka' : (g.sec || []).includes('Live') ? 'Koncert' : g.type === 'Single' ? 'Singiel' : g.type || '';
+const discArtist = a => (a || []).map(x => x.name + (x.joinphrase || '')).join('');
+/* Ten sam album z obu baz łączymy po wykonawcy i tytule. */
+function discAdd(x) {
+  const key = norm(x.artist.replace(/\s*\(\d+\)/g, '')) + '|' + norm(x.title);
+  let g = disc.found.get(key);
+  if (!g) disc.found.set(key, g = { key, artist: x.artist.replace(/\s*\(\d+\)/g, ''), title: x.title, year: '', type: '', sec: [], mb_id: '', rg: '', img: '', big: '', tracks: new Set(), src: new Set() });
+  g.src.add(x.src);
+  if (x.year && (!g.year || x.year < g.year)) g.year = x.year;
+  ['type', 'mb_id', 'rg', 'img', 'big'].forEach(k => { if (!g[k] && x[k]) g[k] = x[k]; });
+  if (x.sec && x.sec.length) g.sec = x.sec;
+  if (x.track !== undefined) g.tracks.add(x.track);
+}
+const mbVinyl = rel => (rel.media || []).some(m => /vinyl/i.test(m.format || '')) && rel.status !== 'Bootleg';
+function discFromMb(rel, credit, track) {
+  const rg = rel['release-group'] || {};
+  discAdd({ src: 'MusicBrainz', artist: discArtist(rel['artist-credit'] || credit), title: rg.title || rel.title, year: String(rel.date || '').slice(0, 4), type: rg['primary-type'], sec: rg['secondary-types'], mb_id: rel.id, rg: rg.id, track });
+}
+const discWanted = (mode, q, artist, title) => mode === 'art' ? artistOk({ wykonawca: q }, artist) : (' ' + norm(title) + ' ').includes(' ' + norm(q) + ' ');
+/* Trzy strony po 100 wydań na raz; dalsze na żądanie. */
+async function discMbList(run, q) {
+  const field = disc.mode === 'art' ? 'artist' : 'release';
+  for (let i = 0; i < 3; i++) {
+    const j = await mb('release/?limit=100&offset=' + disc.offset + '&query=' + enc(field + ':' + mbQuote(q) + ' AND format:vinyl'));
+    if (run !== disc.run) return;
+    (j.releases || []).forEach(rel => { if (mbVinyl(rel) && discWanted(disc.mode, q, discArtist(rel['artist-credit']), rel.title)) discFromMb(rel); });
+    disc.total = j.count || 0; disc.offset += 100;
+    discRender('Szukam…');
+    if (disc.offset >= disc.total) return;
+  }
+}
+async function discMbSongs(run, who) {
+  for (let n = 0; n < disc.titles.length; n++) {
+    const title = disc.titles[n];
+    const j = await mb('recording/?limit=100&query=' + enc('recording:' + mbQuote(title) + (who ? ' AND artist:' + mbQuote(who) : '') + ' AND format:vinyl'));
+    if (run !== disc.run) return;
+    (j.recordings || []).forEach(rec => {
+      if (norm(rec.title) !== norm(title) || (who && !artistOk({ wykonawca: who }, discArtist(rec['artist-credit'])))) return;
+      (rec.releases || []).forEach(rel => { if (mbVinyl(rel)) discFromMb(rel, rec['artist-credit'], n); });
+    });
+    discRender(`Sprawdzone utwory: ${n + 1} z ${disc.titles.length}…`);
+  }
+}
+/* Discogs (z Twoim kluczem) zna znacznie więcej winyli i daje miniatury okładek. */
+async function discDg(run, q, who) {
+  if (!(await kvGet('dgKey'))) return;
+  const jobs = disc.mode === 'tr' ? disc.titles.map((t, n) => [{ track: t, ...(who ? { artist: who } : {}) }, n]) : [[disc.mode === 'art' ? { artist: q } : { release_title: q }]];
+  for (const [p, n] of jobs) {
+    const j = await discogs('database/search?type=release&format=Vinyl&per_page=100&' + new URLSearchParams(p));
+    if (run !== disc.run) return;
+    (j.results || []).forEach(x => {
+      const cut = String(x.title).indexOf(' - '); if (cut < 0) return;
+      const artist = x.title.slice(0, cut).replace(/\*/g, ''), title = x.title.slice(cut + 3);
+      if (disc.mode !== 'tr' && !discWanted(disc.mode, q, artist.replace(/\s*\(\d+\)/g, ''), title)) return;
+      const f = x.format || [];
+      discAdd({ src: 'Discogs', artist, title, year: String(x.year || ''), type: f.includes('Album') || f.includes('LP') ? 'Album' : f.includes('Single') || f.includes('7"') ? 'Single' : '',
+        sec: f.includes('Compilation') ? ['Compilation'] : [], img: https(x.thumb), big: https(x.cover_image), track: n });
+    });
+    discRender('Szukam w Discogs…');
+    await sleep(1100);
+  }
+}
+function discRender(progress) {
+  const songs = disc.mode === 'tr', main = g => g.type === 'Album' && !g.sec.length ? 0 : 1;
+  const L = [...disc.found.values()].sort((a, b) => (songs ? b.tracks.size - a.tracks.size : 0) || main(a) - main(b) || txt(a.year || '9999', b.year || '9999') || txt(a.title, b.title));
+  const shown = L.slice(0, 200), A = allKol(), W = live('Albumy');
+  $('sz-msg').textContent = (progress ? progress + ' ' : '') + (L.length ? `Znalezione płyty: ${L.length}${L.length > shown.length ? ' (pokazuję 200)' : ''}.` : progress ? '' : 'Nic nie znalazłem. Sprawdź pisownię.');
+  $('sz-list').innerHTML = shown.map(g => {
+    const mine = A.find(r => norm(r.album) === norm(g.title) && artistOk(r, g.artist)), wish = !mine && W.find(r => norm(r.album) === norm(g.title) && artistOk(r, g.artist));
+    const img = g.img || (g.rg ? 'https://coverartarchive.org/release-group/' + g.rg + '/front-250' : '');
+    const have = songs ? disc.titles.filter((t, n) => g.tracks.has(n)) : [];
+    return `<li class="it" data-key="${esc(g.key)}"><div class="wtop">${img ? `<img class="mini big" src="${esc(img)}" alt="" loading="lazy">` : '<div class="mini big nocov">♪</div>'}<div><div class="t">${esc(g.title)}</div><div class="m">${esc(g.artist)}${g.year ? ' · ' + esc(g.year) : ''}</div>
+      <div class="tags">${discKind(g) ? `<span class="tag">${esc(discKind(g))}</span>` : ''}${mine ? `<span class="tag b">masz: ${esc(mine.id)}</span>` : ''}${wish ? '<span class="tag b">na liście do kupienia</span>' : ''}</div></div></div>
+      ${songs ? `<div class="m"><b>${have.length} z ${disc.titles.length}:</b> ${esc(have.join(', '))}</div>` : ''}
+      <div class="acts"><button type="button" data-disc="1">${mine ? 'Otwórz moją płytę' : wish ? 'Otwórz' : '+ Do kupienia i odsłuch'}</button>${ext('https://www.discogs.com/search/?type=release&format=Vinyl&q=' + enc(g.artist + ' ' + g.title), 'Discogs')}${ext('https://allegro.pl/kategoria/plyty-winylowe-261040?string=' + enc(g.artist + ' ' + g.title), 'Allegro')}</div></li>`;
+  }).join('');
+  $('sz-more').hidden = songs || !!progress || disc.offset >= disc.total;
+}
+async function discSearch(more) {
+  const mode = $('sz-mode').value, q = $('sz-q').value.trim(), who = $('sz-who').value.trim();
+  const titles = $('sz-titles').value.split('\n').map(t => t.trim()).filter(Boolean).slice(0, 10);
+  if (mode === 'tr' ? !titles.length : !q) { toast(mode === 'tr' ? 'Wpisz choć jeden tytuł' : 'Wpisz nazwę'); return; }
+  if (!navigator.onLine) { toast('Potrzebny internet'); return; }
+  const run = ++disc.run;
+  if (!more) { disc = { run, found: new Map(), mode, titles, offset: 0, total: 0 }; $('sz-list').innerHTML = ''; }
+  $('sz-msg').textContent = 'Szukam…'; $('sz-more').hidden = true;
+  const errors = [], step = f => f().catch(e => errors.push(e.message));
+  if (!more) await step(() => discDg(run, q, who));
+  await step(() => mode === 'tr' ? discMbSongs(run, who) : discMbList(run, q));
+  if (run !== disc.run) return;
+  discRender('');
+  if (errors.length) $('sz-msg').textContent += ' Nie wszystko się udało: ' + [...new Set(errors)].join(', ') + '. Spróbuj za chwilę.';
+}
+function initDiscover() {
+  const form = () => { const tr = $('sz-mode').value === 'tr'; $('sz-q-box').hidden = tr; $('sz-tr-box').hidden = !tr; };
+  $('sz-mode').onchange = form; form();
+  $('sz-form').addEventListener('submit', e => { e.preventDefault(); discSearch(); });
+  $('sz-more').onclick = () => discSearch(true);
+  /* Brak okładki w bazie: zamiast pustej ramki nutka. */
+  $('sz-list').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.outerHTML = '<div class="mini big nocov">♪</div>'; }, true);
+  $('sz-list').addEventListener('click', e => {
+    const b = e.target.closest('[data-disc]'); if (!b) return;
+    const g = disc.found.get(b.closest('[data-key]').dataset.key);
+    const same = r => norm(r.album) === norm(g.title) && artistOk(r, g.artist);
+    const mine = allKol().find(same); if (mine) { showCard(mine._t, mine.id); return; }
+    let w = live('Albumy').find(same);
+    if (!w) {
+      w = { id: newId('a'), wykonawca: g.artist, album: g.title, mb_id: g.mb_id, okladka_url: g.big, _deleted: '' };
+      saveRow('Albumy', w); toast('Dodano do listy „Do kupienia”'); discRender('');
+    }
+    showCard('Albumy', w.id);
+  });
+}

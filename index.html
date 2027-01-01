@@ -19,6 +19,7 @@
     <button data-v="utwory">Utwory</button>
     <button data-v="ulubione">Ulubione</button>
     <button data-v="playlisty">Playlisty</button>
+    <button data-v="szukaj">Szukaj</button>
     <button data-v="kupic">Do kupienia</button>
     <button data-v="ustawienia">Więcej</button>
   </nav>
@@ -49,6 +50,19 @@
     <div class="bar"><button id="add-p" class="pri">+ Nowa playlista</button></div>
     <ul id="p-list" class="list"></ul>
     <div id="p-detail" hidden></div>
+  </section>
+  <section id="v-szukaj" hidden>
+    <form id="sz-form">
+      <label>Czego szukasz<select id="sz-mode"><option value="art">Winyle zespołu lub wykonawcy</option><option value="alb">Album o nazwie</option><option value="tr">Winyle z moimi utworami</option></select></label>
+      <div id="sz-q-box"><label>Nazwa<input id="sz-q" autocomplete="off"></label></div>
+      <div id="sz-tr-box" hidden><label>Tytuły utworów (każdy w osobnym wierszu, najwyżej 10)<textarea id="sz-titles" rows="4"></textarea></label>
+        <label>Wykonawca (opcjonalnie, zawęża wyniki)<input id="sz-who" autocomplete="off"></label></div>
+      <div class="acts"><button type="submit" class="pri">Szukaj winyli</button></div>
+    </form>
+    <p id="sz-msg" class="muted" role="status"></p>
+    <ul id="sz-list" class="list"></ul>
+    <div class="acts"><button type="button" id="sz-more" hidden>Szukaj dalej w bazie</button></div>
+    <p class="muted">Źródło: MusicBrainz, a po wpisaniu klucza Discogs także Discogs. Lista może być niepełna. Przycisk „+ Do kupienia i odsłuch” dodaje płytę do listy i otwiera kartę z utworami.</p>
   </section>
   <section id="v-kupic" hidden>
     <div class="bar"><button id="add-w" class="pri">+ Płyta do kupienia</button></div>

@@ -1,5 +1,5 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '3.1.0';
+const VERSION = '3.2.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
@@ -215,7 +215,7 @@ function autoUpdate() {
 
 /* ---------- Start (po wczytaniu pozostałych plików) ---------- */
 addEventListener('DOMContentLoaded', async () => {
-  initCore(); initCards(); initViews(); initTools(); initSearch();
+  initCore(); initCards(); initViews(); initTools(); initSearch(); initDiscover();
   $('ver').textContent = VERSION;
   await idbOpen();
   const d = (await kvGet('data')) || {};

@@ -49,9 +49,10 @@ dialog::backdrop{background:#0008}
 .pl-tr button{min-height:36px;padding:4px 10px}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:20px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-width:520px){header{padding:10px 10px 0}nav{gap:0}nav button{padding:8px 3px;font-size:13px;white-space:nowrap;flex:1 0 auto}}
+@media (max-width:520px){header{padding:10px 10px 0}nav{gap:0}nav button{padding:8px 1px;font-size:12px;white-space:nowrap;flex:1 0 auto}}
 li.pl{display:flex;gap:10px;cursor:pointer}li.pl .x{flex:1}
 .wtop{display:flex;gap:10px;cursor:pointer}
+.mini.big{width:96px;height:96px;flex:none;object-fit:cover}
 .mini{width:76px;height:76px;flex:none;border-radius:6px;object-fit:cover}
 .nocov{display:flex;align-items:center;justify-content:center;background:var(--line);color:var(--mut);font-size:28px}
 #card{width:min(820px,96vw)}
