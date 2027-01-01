@@ -192,7 +192,7 @@ function keepPreviews(id, tracks) {
 const CARDS = { map: {}, busy: false, err: '' };
 /* Pobieranie trwa długo. Jeśli w tym czasie płyta się zmieniła (np. wybrałeś inne wydanie), stary wynik odrzucamy. */
 async function loadCard(r, table, quick) {
-  const c = await fetchCard(r, table, quick), now = live(table).find(x => x.id === r.id);
+  const c = await fetchCard(r, table, quick), now = rowAt(table, r.id);
   if (now && cardKey(now) === c.key) CARDS.map[r.id] = c;
 }
 const cardOf = r => { const c = CARDS.map[r.id]; return c && c.key === cardKey(r) ? c : null; };
@@ -309,7 +309,10 @@ async function syncPhotos() {
 /* ---------- Okno płyty ---------- */
 let openCard = null; // { table, id }
 const mmss = s => s ? (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0') : '–';
-const rowOf = o => o && S.data[o.table].find(r => r.id === o.id && String(r._deleted) !== '1');
+/* Podgląd płyty z zakładki „Szukaj”: wiersz żyje tylko w pamięci i nie trafia do arkusza. */
+const PV = {};
+const rowAt = (table, id) => live(table).find(x => x.id === id) || PV[id];
+const rowOf = o => o && (S.data[o.table].find(r => r.id === o.id && String(r._deleted) !== '1') || PV[o.id]);
 /* suma czasów; „≥” gdy części utworów brakuje czasu */
 const total = list => { const s = list.reduce((a, t) => a + (t.d || 0), 0); return (list.some(t => !t.d) && s ? '≥ ' : '') + mmss(s); };
 
@@ -361,8 +364,10 @@ function removePlay(b) {
 async function renderCard() {
   const o = openCard, r = rowOf(o); if (!r || o.search) return; /* nie nadpisuj okna szukania */
   const c = cardOf(r), m = c && c.mb, img = coverOf(r, true);
-  const own = await getPhotos(r.id);
+  const pv = !!PV[r.id]; /* podgląd z wyszukiwarki: bez zdjęć i edycji */
+  const own = pv ? [] : await getPhotos(r.id);
   if (openCard !== o) return;
+  $('card-change').hidden = $('card-edit').hidden = pv;
   const open = [...$('card-body').querySelectorAll('details[open]')].map(d => d.dataset.k);
   const det = (k, title, body) => `<details data-k="${k}" ${open.includes(k) ? 'open' : ''}><summary>${title}</summary>${body}</details>`;
   const rows = list => '<table class="kv">' + list.filter(x => x[1]).map(([n, v]) => `<tr><td>${esc(n)}</td><td>${esc(v)}</td></tr>`).join('') + '</table>';
@@ -378,11 +383,12 @@ async function renderCard() {
   $('card-body').innerHTML = `<div class="card-top">
     <div class="card-cov">${img ? `<img src="${esc(img)}" alt="Okładka">` : '<div class="nocov">♪</div>'}</div>
     <div class="card-info"><h2>${esc(r.wykonawca)} – <i>${esc(r.album)}</i></h2>
-      <div class="tags">${wish ? '<span class="tag b">Do kupienia</span>' : `<span class="tag b">${kolOf(o.table).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>`}${r['tatowa kolekcja'] ? '<span class="tag">Tatowa kolekcja</span>' : ''}${r['mono/stereo'] ? '<span class="tag">' + esc(r['mono/stereo']) + '</span>' : ''}${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}${yearOf(r) ? `<span class="tag">${esc(yearOf(r))}</span>` : ''}</div>
-      ${!c ? '<p class="muted">Pobieram dane… (potrzebny internet)</p>' : c.none ? '<p class="warn">Nie znalazłem tej płyty. Użyj „Szukaj dalej” albo w „Edytuj” wpisz utwory lub spisz je ze zdjęcia.</p>' : ''}
+      <div class="tags">${pv ? '<span class="tag">Podgląd</span>' : wish ? '<span class="tag b">Do kupienia</span>' : `<span class="tag b">${kolOf(o.table).label}${r['liczba płyt'] > 1 ? ' × ' + esc(r['liczba płyt']) : ''}</span><span class="tag">nr ${esc(r.id)}</span>`}${r['tatowa kolekcja'] ? '<span class="tag">Tatowa kolekcja</span>' : ''}${r['mono/stereo'] ? '<span class="tag">' + esc(r['mono/stereo']) + '</span>' : ''}${genreOf(r) ? `<span class="tag">${esc(genreOf(r))}</span>` : ''}${yearOf(r) ? `<span class="tag">${esc(yearOf(r))}</span>` : ''}</div>
+      ${!c ? '<p class="muted">Pobieram dane… (potrzebny internet)</p>' : c.none && pv ? '<p class="warn">Nie udało się pobrać utworów tej płyty. Zamknij kartę i spróbuj za chwilę.</p>' : c.none ? '<p class="warn">Nie znalazłem tej płyty. Użyj „Szukaj dalej” albo w „Edytuj” wpisz utwory lub spisz je ze zdjęcia.</p>' : ''}
       ${warn ? '<p class="warn">Dopasowanie niepewne – sprawdź okładkę i utwory.</p>' : ''}
       ${c && c.notes.length ? `<p class="warn">Część danych nie doszła: ${esc(c.notes.join(', '))}. Spróbuję ponownie.</p>` : ''}
       <div class="acts">${tidalLink(r.wykonawca + ' ' + r.album)}${ext(c && c.dz ? c.dz.link : '', 'Deezer')}${ext('https://www.youtube.com/results?search_query=' + enc(r.wykonawca + ' ' + r.album), 'YouTube')}</div>
+      ${pv ? '<div class="acts"><button type="button" class="pri" data-addwish="1">+ Do kupienia</button></div>' : ''}
     </div></div>
     ${det('info', 'Informacje o wydaniu', rows(info) + `<p class="muted">Dane ${m ? 'z bazy MusicBrainz' : 'z serwisu Deezer'} dla wybranego wydania. Twój egzemplarz może się różnić.</p>` + (m ? ext('https://musicbrainz.org/release/' + m.id, 'Otwórz w MusicBrainz') : ''))}
     ${m && m.credits.length ? det('who', 'Kto grał i tworzył', rows(m.credits) + '<p class="muted">Role po angielsku, tak jak w bazie.</p>') : ''}
@@ -391,9 +397,9 @@ async function renderCard() {
     ${plays.length ? det('plays', 'Historia odsłuchów', '<table class="kv">' + [...plays].sort().reverse().map(d => `<tr><td>${esc(d)}</td><td>${rmPlayBtn(openCard.table, r.id, d)}</td></tr>`).join('') + '</table>') : ''}
     ${det('buy', '+ Informacje o zakupie', (r['tatowa kolekcja'] ? '<p class="muted">Tatowa kolekcja – bez ceny i daty zakupu.</p>' : '') + rows(BUY_FIELDS.filter(k => !r['tatowa kolekcja'] || k === 'miejsce zakupu').map(k => [fieldsKol(o.table).find(f => f[0] === k)[1], r[k]])))}`}
     ${det('shop', 'Szukaj w sklepach', `<div class="acts">${shopLinks(r, wish ? 'Moje winyle' : o.table)}</div>`)}
-    <h3>Zdjęcia</h3><div class="gal">${gal || '<p class="muted">Brak zdjęć w bazie. Możesz dodać własne.</p>'}</div>
+    ${pv ? (gal ? '<h3>Zdjęcia</h3><div class="gal">' + gal + '</div>' : '') : `<h3>Zdjęcia</h3><div class="gal">${gal || '<p class="muted">Brak zdjęć w bazie. Możesz dodać własne.</p>'}</div>
     <div class="acts"><label class="btn">Z aparatu<input type="file" accept="image/*" capture="environment" data-ph hidden></label><label class="btn">Z galerii<input type="file" accept="image/*" multiple data-ph hidden></label></div>
-    <p class="muted">Twoje zdjęcia są zapisywane w Twoim arkuszu na Dysku Google (zakładka „Zdjęcia”), więc widać je na każdym urządzeniu.</p>
+    <p class="muted">Twoje zdjęcia są zapisywane w Twoim arkuszu na Dysku Google (zakładka „Zdjęcia”), więc widać je na każdym urządzeniu.</p>`}
     ${tracksHtml(r, c)}`;
 }
 
@@ -436,6 +442,7 @@ function initCards() {
     const o = openCard;
     if (b.dataset.back) { o.search = false; stopScan(); renderCard(); }
     if (b.dataset.editmine) $('card-edit').click();
+    if (b.dataset.addwish) addWish(o.id);
     if (b.dataset.crop) openCrop(o.id, b.dataset.crop);
     if (b.dataset.rmplay && removePlay(b)) { renderCard(); renderAll(); }
     if (b.dataset.play) {
