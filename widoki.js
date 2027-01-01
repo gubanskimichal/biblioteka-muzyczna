@@ -23,7 +23,9 @@ function allTracks() {
   live('Utwory').forEach(u => { if (!ids.has(u.id)) out.push({ ...u }); });
   return out;
 }
-const findTrack = id => allTracks().find(u => u.id === id);
+/* Utwory płyt „do kupienia” nie trafiają do zakładki „Utwory”, ale odtwarzacz musi je znaleźć. */
+const findTrack = id => allTracks().find(u => u.id === id) ||
+  live('Albumy').flatMap(w => ((cardOf(w) || {}).tracks || []).map(t => trackOf(w, 'Albumy', t))).find(u => u.id === id);
 /* Do arkusza trafiają tylko utwory dodane do ulubionych lub na playlistę. */
 function storeTrack(u, patch) {
   const old = S.data.Utwory.find(x => x.id === u.id) || {};
@@ -38,9 +40,9 @@ function trackLi(u, i, pos) {
   const q = u.wykonawca + ' ' + u.tytul;
   return `<li data-tid="${esc(u.id)}"><span class="pos">${esc(pos ?? i + 1)}</span>
     <span class="x">${esc(u.tytul)}<small>${pos === undefined || !openCard ? esc([u.wykonawca, u.album].filter(Boolean).join(' · ')) : ''}${u.czas ? ' ' + esc(u.czas) : ''}${u.bpm ? ' · ' + Math.round(u.bpm) + ' BPM' : ''}${u._alt ? ' · fragment z innego wydania: ' + esc(u._alt) : ''}</small></span>
-    <span class="tb">${playBtn(u)}
+    <span class="tb">${playBtn(u)}${u._table === 'Albumy' ? '' : `
     <button type="button" data-act="fav" class="${isFav(u) ? 'fav' : ''}" aria-pressed="${isFav(u)}" aria-label="Ulubiony">${isFav(u) ? '♥' : '♡'}</button>
-    <button type="button" data-act="to-pl" aria-label="Dodaj do playlisty">+</button>${tidalLink(q, u.tidal_url, 'T')}${ext(https(u.youtube) || 'https://www.youtube.com/results?search_query=' + enc(q), 'YT')}</span></li>`;
+    <button type="button" data-act="to-pl" aria-label="Dodaj do playlisty">+</button>`}${tidalLink(q, u.tidal_url, 'T')}${ext(https(u.youtube) || 'https://www.youtube.com/results?search_query=' + enc(q), 'YT')}</span></li>`;
 }
 
 /* Fragmenty 30 s z Deezera; adres jest ważny krótko, więc pobieramy go przy kliknięciu. */
@@ -163,7 +165,9 @@ function onAction(e) {
   if (act === 'edit-w') openEdit('Albumy', S.data.Albumy.find(r => r.id === id));
   if (act === 'bought-w' || act === 'bought-cd') {
     const w = S.data.Albumy.find(r => r.id === id), table = act === 'bought-w' ? 'Moje winyle' : 'Moje CD', nr = nextId(table);
-    saveRow(table, { id: nr, wykonawca: w.wykonawca, album: w.album, 'data zakupu': nowIso().slice(0, 10), _deleted: '' });
+    /* Wybrane wydanie, okładka i lista utworów przechodzą razem z płytą do kolekcji. */
+    const keep = Object.fromEntries(['numer katalogowy', 'mb_id', 'deezer_id', 'okladka_url', 'lista utworów', 'gatunek'].filter(k => w[k]).map(k => [k, w[k]]));
+    saveRow(table, { ...keep, id: nr, wykonawca: w.wykonawca, album: w.album, 'data zakupu': nowIso().slice(0, 10), _deleted: '' });
     toast('Przeniesiono do kolekcji, nr ' + nr);
   }
   if (act === 'edit-p') openEdit('Playlisty', S.data.Playlisty.find(r => r.id === id));
@@ -312,9 +316,10 @@ const owned = w => allKol().some(r => norm(r.album) === norm(w.album) && artistO
 function renderKupic() {
   const L = live('Albumy').filter(w => !owned(w)).sort((a, b) => txt(a.wykonawca, b.wykonawca) || txt(a.album, b.album));
   $('w-info').textContent = L.length ? `Do kupienia: ${L.length}.` : 'Lista jest pusta. Dodaj płytę, której szukasz.';
-  $('w-list').innerHTML = L.map(w => `<li class="it" data-id="${esc(w.id)}"><div class="t">${esc(w.album)}</div><div class="m">${esc(w.wykonawca)}${w.uwagi ? ' · ' + esc(w.uwagi) : ''}</div>
+  $('w-list').innerHTML = L.map(w => { const cov = coverOf(w); return `<li class="it" data-id="${esc(w.id)}"><div class="wtop" data-open="1">${cov ? `<img class="mini" src="${esc(cov)}" alt="">` : '<div class="mini nocov">♪</div>'}<div><div class="t">${esc(w.album)}</div><div class="m">${esc(w.wykonawca)}${w.uwagi ? ' · ' + esc(w.uwagi) : ''}</div></div></div>
+    <div class="acts"><button type="button" class="pri" data-open="1">Okładka i odsłuch</button></div>
     <div class="acts">${shopLinks(w, 'Moje winyle')}</div>
-    <div class="acts">${tidalLink(w.wykonawca + ' ' + w.album)}<button data-act="bought-w">Kupiłem winyl</button><button data-act="bought-cd">Kupiłem CD</button><button data-act="edit-w">Edytuj</button></div></li>`).join('');
+    <div class="acts">${tidalLink(w.wykonawca + ' ' + w.album)}<button data-act="bought-w">Kupiłem winyl</button><button data-act="bought-cd">Kupiłem CD</button><button data-act="edit-w">Edytuj</button></div></li>`; }).join('');
 }
 function randomRecord() {
   const L = filteredKol().L.filter(r => !r['pożyczona komu']);
@@ -346,6 +351,7 @@ function initViews() {
   $('u-clear').onclick = () => { UF.forEach(id => $(id).value = ''); renderUtwory(); };
   ['u-list', 'f-list', 'p-list', 'p-detail', 'w-list', 'card-body'].forEach(id => $(id).addEventListener('click', onAction));
   const open = e => { const li = e.target.closest('li[data-id]'); if (li) showCard(li.dataset.t, li.dataset.id); };
+  $('w-list').addEventListener('click', e => { if (e.target.closest('[data-open]')) showCard('Albumy', e.target.closest('li[data-id]').dataset.id); });
   $('k-list').addEventListener('click', open);
   $('k-list').addEventListener('keydown', e => { if (e.key === 'Enter') open(e); });
   $('add-photo').onclick = openAdd;

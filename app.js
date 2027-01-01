@@ -1,10 +1,10 @@
 /* Biblioteka muzyczna – rdzeń: pamięć, synchronizacja, edycja, ustawienia. Opracował Guban przy użyciu AI */
-const VERSION = '3.0.0';
+const VERSION = '3.1.0';
 /* Kolekcja posiadanych płyt. Nowy nośnik (DVD, Blu-ray, kaseta) = nowy wpis tutaj i w Code.gs. */
 const KOL = [{ table: 'Moje winyle', label: 'Winyl', one: 'płyta winylowa', prefix: 'w' }, { table: 'Moje CD', label: 'CD', one: 'płyta CD', prefix: 'cd' }];
 const kolOf = t => KOL.find(k => k.table === t);
 const TABLES = [...KOL.map(k => k.table), 'Utwory', 'Playlisty', 'Albumy', 'Sklepy'];
-const F_WISH = [['wykonawca','Wykonawca'],['album','Album'],['uwagi','Uwagi','wide']];
+const F_WISH = [['wykonawca','Wykonawca'],['album','Album'],['numer katalogowy','Numer katalogowy'],['uwagi','Uwagi','wide'],['lista utworów','Lista utworów (jeden w wierszu, np. „A1 Tytuł 3:20”)','wide'],['okladka_url','Własna okładka – adres obrazka https (opcjonalnie)','wide']];
 const GRADES = ['M','NM','EX','VG+','VG','G+','G','P'];
 const fieldsKol = t => [['wykonawca','Wykonawca'],['album','Album'],['gatunek','Gatunek'],['rok wydania egzemplarza','Rok wydania egzemplarza'],
   ['wytwórnia','Wytwórnia'],['numer katalogowy','Numer katalogowy'],['kraj wydania','Kraj wydania'],['liczba płyt','Liczba płyt'],
@@ -104,7 +104,8 @@ function openEdit(table, row) {
     `<datalist id="dl-stan">${GRADES.map(v => `<option value="${v}">`).join('')}</datalist><datalist id="dl-wyk">${uniq(allKol().map(a => a.wykonawca)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>
      <datalist id="dl-gat">${uniq(allKol().map(u => u.gatunek)).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
   $('dlg-del').hidden = isNew;
-  if (K) { enhanceEdit(row); enhanceEditSearch(table, row); }
+  if (K) enhanceEdit(row);
+  if (K || table === 'Albumy') enhanceEditSearch(table, row);
   $('dlg').showModal();
 }
 function initCore() {
@@ -116,7 +117,7 @@ function initCore() {
     if (table === 'Utwory' && !row.tytul) { toast('Podaj tytuł'); return; }
     if ((kolOf(table) || table === 'Albumy') && !row.album) { toast('Podaj nazwę albumu'); return; }
     if (table === 'Playlisty' && !row.nazwa) { toast('Podaj nazwę playlisty'); return; }
-    if (kolOf(table) && (before.wykonawca !== row.wykonawca || before.album !== row.album)) { row.deezer_id = ''; row.mb_id = ''; }
+    if ((kolOf(table) || table === 'Albumy') && (before.wykonawca !== row.wykonawca || before.album !== row.album)) { row.deezer_id = ''; row.mb_id = ''; }
     row._deleted = '';
     saveRow(table, row); $('dlg').close(); toast('Zapisano');
   });
