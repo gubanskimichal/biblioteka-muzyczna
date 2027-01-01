@@ -486,11 +486,13 @@ function discFromMb(rel, credit, track) {
   discAdd({ src: 'MusicBrainz', artist: discArtist(rel['artist-credit'] || credit), title: rg.title || rel.title, year: String(rel.date || '').slice(0, 4), type: rg['primary-type'], sec: rg['secondary-types'], mb_id: rel.id, rg: rg.id, track });
 }
 const discWanted = (mode, q, artist, title) => mode === 'art' ? artistOk({ wykonawca: q }, artist) : (' ' + norm(title) + ' ').includes(' ' + norm(q) + ' ');
+/* Samo „format:vinyl” gubi wydania opisane jako 12", 7" lub 10" Vinyl. */
+const MB_VINYL = ' AND format:(vinyl OR "12\\" vinyl" OR "7\\" vinyl" OR "10\\" vinyl")';
 /* Trzy strony po 100 wydań na raz; dalsze na żądanie. */
 async function discMbList(run, q) {
   const field = disc.mode === 'art' ? 'artist' : 'release';
   for (let i = 0; i < 3; i++) {
-    const j = await mb('release/?limit=100&offset=' + disc.offset + '&query=' + enc(field + ':' + mbQuote(q) + ' AND format:vinyl'));
+    const j = await mb('release/?limit=100&offset=' + disc.offset + '&query=' + enc(field + ':' + mbQuote(q) + MB_VINYL));
     if (run !== disc.run) return;
     (j.releases || []).forEach(rel => { if (mbVinyl(rel) && discWanted(disc.mode, q, discArtist(rel['artist-credit']), rel.title)) discFromMb(rel); });
     disc.total = j.count || 0; disc.offset += 100;
@@ -501,7 +503,7 @@ async function discMbList(run, q) {
 async function discMbSongs(run, who) {
   for (let n = 0; n < disc.titles.length; n++) {
     const title = disc.titles[n];
-    const j = await mb('recording/?limit=100&query=' + enc('recording:' + mbQuote(title) + (who ? ' AND artist:' + mbQuote(who) : '') + ' AND format:vinyl'));
+    const j = await mb('recording/?limit=100&query=' + enc('recording:' + mbQuote(title) + (who ? ' AND artist:' + mbQuote(who) : '') + MB_VINYL));
     if (run !== disc.run) return;
     (j.recordings || []).forEach(rec => {
       if (norm(rec.title) !== norm(title) || (who && !artistOk({ wykonawca: who }, discArtist(rec['artist-credit'])))) return;
@@ -558,6 +560,7 @@ async function discSearch(more) {
   await step(() => mode === 'tr' ? discMbSongs(run, who) : discMbList(run, q));
   if (run !== disc.run) return;
   discRender('');
+  if (errors.length && !disc.found.size) $('sz-msg').textContent = '';
   if (errors.length) $('sz-msg').textContent += ' Nie wszystko się udało: ' + [...new Set(errors)].join(', ') + '. Spróbuj za chwilę.';
 }
 function initDiscover() {
